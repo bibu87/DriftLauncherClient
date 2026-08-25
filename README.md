@@ -43,14 +43,19 @@ A custom launcher for **Last Oasis** built with Electron, React, and the Steamwo
 
 ## Download
 
-Pre-built Windows binaries are published on the [GitHub Releases](https://github.com/bibu87/DriftLauncherClient/releases/latest) page. Two flavours are provided for each release:
+**Microsoft Store (recommended)** — search for *Drift Launcher* in the Store app, or run `winget install --source msstore "Drift Launcher"`. The Store build is signed by Microsoft, installs without any SmartScreen warnings, and updates automatically.
 
-- **`DriftLauncher-<version>-win-x64.exe`** — single-file portable build. Download and run; no installation step.
-- **`DriftLauncher-<version>-win-x64.zip`** — zipped unpacked build. Extract anywhere and run `DriftLauncher.exe` from the extracted folder.
+<!-- TODO: once the Store listing is live, link it: https://apps.microsoft.com/detail/<ProductId> -->
+
+**GitHub Releases** — pre-built Windows binaries are also published on the [GitHub Releases](https://github.com/bibu87/DriftLauncherClient/releases/latest) page:
+
+- **`DriftLauncher-<version>-win-x64.zip`** — zipped unpacked build. Extract anywhere and run `Drift Launcher.exe` from the extracted folder.
+- **`DriftLauncher-<version>-win-x64-Setup.exe`** — NSIS installer.
+- **`DriftLauncher-<version>-win-x64.exe`** — single-file portable build.
 
 Steam must be running when you launch, and Last Oasis (App ID `903950`) must be installed via Steam.
 
-> Builds are currently unsigned, so Windows SmartScreen may warn the first time you run the exe. Click *More info → Run anyway* if you trust the source.
+> The GitHub builds are unsigned, so your browser may block the download ("isn't commonly downloaded" — choose *Keep* → *Show more* → *Keep anyway*) and Windows SmartScreen will warn on first run (*More info → Run anyway*). The zip is the least likely to be blocked. If you want to avoid all of this, install from the Microsoft Store.
 
 ### Troubleshooting
 
@@ -62,7 +67,7 @@ Error: The specified module could not be found.
 \\?\C:\Users\...\AppData\Local\Temp\<random>\...\steamworksjs.win32-x64-msvc.node
 ```
 
-The launcher's Steam native module depends on the **Microsoft Visual C++ Redistributable for Visual Studio 2015–2022 (x64)**. It's almost always already present on machines that have Steam or any modern game installed, but a fresh Windows install (or VM) won't have it. Install [`vc_redist.x64.exe`](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft and re-launch.
+The launcher's Steam native module depends on the **Microsoft Visual C++ Redistributable for Visual Studio 2015–2022 (x64)**. It's almost always already present on machines that have Steam or any modern game installed, but a fresh Windows install (or VM) won't have it. Install [`vc_redist.x64.exe`](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft and re-launch. (The Microsoft Store build pulls the runtime in automatically, so this only affects the GitHub builds.)
 
 ---
 

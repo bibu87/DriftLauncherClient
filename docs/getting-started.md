@@ -15,14 +15,26 @@ DriftLauncher does not work without Steam — Steam authentication is the only l
 
 ## Install
 
-Pre-built Windows binaries are published on the [GitHub Releases](https://github.com/bibu87/DriftLauncherClient/releases/latest) page.
+### Microsoft Store (recommended)
+
+Search for **Drift Launcher** in the Microsoft Store app, or run `winget install --source msstore "Drift Launcher"`. The Store build is signed by Microsoft, so there are no download blocks or SmartScreen warnings, and updates arrive automatically.
+
+### GitHub Releases
+
+Pre-built Windows binaries are also published on the [GitHub Releases](https://github.com/bibu87/DriftLauncherClient/releases/latest) page.
 
 | File | Description |
 |---|---|
+| `DriftLauncher-<version>-win-x64.zip` | Zipped unpacked build. Extract anywhere and run `Drift Launcher.exe` from inside. Least likely to be blocked by your browser. |
+| `DriftLauncher-<version>-win-x64-Setup.exe` | NSIS installer with Start menu / desktop shortcuts. |
 | `DriftLauncher-<version>-win-x64.exe` | Single-file portable build. Download and run; no install. |
-| `DriftLauncher-<version>-win-x64.zip` | Zipped unpacked build. Extract anywhere and run `DriftLauncher.exe` from inside. |
 
-Builds are currently unsigned, so Windows SmartScreen may warn the first time you run them. Click **More info → Run anyway** if you trust the source.
+These builds are unsigned. Expect two warnings:
+
+1. **At download** — Edge/Chrome may say the file "isn't commonly downloaded". Choose **Keep → Show more → Keep anyway**.
+2. **At first run** — Windows SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
+
+Only do this if you trust the source; the Store build avoids both steps.
 
 ## First launch
 

@@ -3,6 +3,8 @@
   "version": "0.0.6",
   "private": true,
   "license": "GPL-3.0-or-later",
+  "description": "A custom launcher for Last Oasis — browse realms, manage Workshop mods, and launch the game.",
+  "author": "bibu87",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -10,13 +12,17 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "icon": "node scripts/generate-icon.js",
-    "dist": "electron-vite build && electron-builder"
+    "store-assets": "node scripts/generate-store-assets.js",
+    "store-listing": "node scripts/generate-store-listing.js",
+    "dist": "electron-vite build && electron-builder",
+    "dist:store": "electron-vite build && electron-builder --win appx"
   },
   "build": {
     "appId": "com.drift.launcher",
     "productName": "Drift Launcher",
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "resources"
     },
     "files": [
       "out/**/*",
@@ -40,9 +46,24 @@
     "win": {
       "icon": "resources/icon.ico",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] },
-        { "target": "zip", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "artifactName": "DriftLauncher-${version}-${os}-${arch}.${ext}"
     },
@@ -55,6 +76,19 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Drift Launcher",
       "artifactName": "DriftLauncher-${version}-${os}-${arch}-Setup.${ext}"
+    },
+    "appx": {
+      "identityName": "bibu87.DriftLauncher",
+      "publisher": "CN=7A99046A-EB17-45F7-839D-4BD2047B3D56",
+      "publisherDisplayName": "bibu87",
+      "applicationId": "DriftLauncher",
+      "displayName": "Drift Launcher",
+      "backgroundColor": "#1a1a1c",
+      "customManifestPath": "appx-manifest.xml",
+      "capabilities": ["runFullTrust", "unvirtualizedResources"],
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0",
+      "artifactName": "DriftLauncher-${version}-${os}-${arch}-store.${ext}"
     }
   },
   "dependencies": {
@@ -73,7 +107,7 @@
     "@vitejs/plugin-react": "^4.3.0",
     "autoprefixer": "^10.4.0",
     "electron": "^30.0.0",
-    "electron-builder": "^24.0.0",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^2.3.0",
     "png-to-ico": "^3.0.1",
     "postcss": "^8.4.0",

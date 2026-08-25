@@ -5,6 +5,7 @@ This folder contains the full documentation for **DriftLauncher**, a custom comm
 ## For users
 
 - [Getting Started](./getting-started.md) — Install, run, and use the launcher.
+- [Privacy Policy](./privacy-policy.md) — What the launcher sends, to whom, and what stays on your PC.
 - [Realm Browser & Map](./realms.md) — Browse servers, view realm maps, track walkers.
 - [Mod Manager](./mods.md) — Install, update, toggle, and auto-activate Workshop mods.
 - [News](./news.md) — Steam news feed with read tracking.
