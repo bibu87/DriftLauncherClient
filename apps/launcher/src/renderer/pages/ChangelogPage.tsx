@@ -8,6 +8,14 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
+    version: '0.0.6',
+    date: '2026-08-25',
+    entries: [
+      { type: 'fixed', text: 'Realm mod detection now works when the game logs to Mist_2.log instead of Mist.log — Unreal falls back to a numbered log when Mist.log is locked by a hung previous instance, a second running copy, or the LO Modkit editor, and the launcher used to tail the stale file and miss the realm\'s required mods. It now picks the log whose session started with this launch, and waits up to 90 seconds for it to appear' },
+      { type: 'fixed', text: 'The realm map no longer renders upside down — tile rows are now drawn with north at the top to match in-game coordinates, and the hex stagger was corrected so neighbouring tiles stay adjacent' },
+    ],
+  },
+  {
     version: '0.0.5',
     date: '2026-08-15',
     entries: [
