@@ -108,7 +108,7 @@ function walkerSpecies(classPath: string, name?: string): { species: string; ico
 
 const loggedUnknown = new Set<string>()
 
-// Flat-top hex, odd-q offset coords. Size = distance from center to corner.
+// Flat-top hex grid, offset coords. Size = distance from center to corner.
 const HEX_SIZE = 48
 const HEX_WIDTH = 2 * HEX_SIZE
 const HEX_HEIGHT = Math.sqrt(3) * HEX_SIZE
@@ -119,8 +119,13 @@ const PADDING = 24
 const ICON_SCALE = 1.02
 const ICON_SIZE = HEX_WIDTH * ICON_SCALE
 
+// Tile coords come from the game with y increasing northward, but screen y
+// grows downward, so callers pass the row pre-flipped (layout.maxY - tile.y).
+// The mirror also flips which columns get the half-step stagger: even columns
+// sit the half step lower, not odd — flipping rows without flipping the
+// stagger would shear the grid and separate in-game neighbours.
 function hexCenter(x: number, y: number): { cx: number; cy: number } {
-  const offsetY = x % 2 === 0 ? 0 : HEX_HEIGHT / 2
+  const offsetY = x % 2 === 0 ? HEX_HEIGHT / 2 : 0
   return {
     cx: x * HEX_WIDTH * 0.75 + HEX_WIDTH / 2 + PADDING,
     cy: y * HEX_HEIGHT + offsetY + HEX_HEIGHT / 2 + PADDING,
@@ -391,7 +396,7 @@ export default function RealmMapModal({ realmId, realmName, characterId, backend
               >
                 {/* Empty cells — the always-visible hex grid */}
                 {emptyCells.map(({ x, y }) => {
-                  const { cx, cy } = hexCenter(x - layout.minX, y - layout.minY)
+                  const { cx, cy } = hexCenter(x - layout.minX, layout.maxY - y)
                   return (
                     <polygon
                       key={`empty-${x}-${y}`}
@@ -408,7 +413,7 @@ export default function RealmMapModal({ realmId, realmName, characterId, backend
                 {data.tiles.map(tile => {
                   const mapPath = data.mapLookup[String(tile.mapId)]?.path
                   if (iconForMapPath(mapPath)) return null
-                  const { cx, cy } = hexCenter(tile.x - layout.minX, tile.y - layout.minY)
+                  const { cx, cy } = hexCenter(tile.x - layout.minX, layout.maxY - tile.y)
                   const fill = !tile.isOnline
                     ? '#1f2937'
                     : tile.type === 'OASIS'
@@ -435,7 +440,7 @@ export default function RealmMapModal({ realmId, realmName, characterId, backend
                 {focusedTileId !== null && (() => {
                   const tile = data.tiles.find(t => t.id === focusedTileId)
                   if (!tile) return null
-                  const { cx, cy } = hexCenter(tile.x - layout.minX, tile.y - layout.minY)
+                  const { cx, cy } = hexCenter(tile.x - layout.minX, layout.maxY - tile.y)
                   return (
                     <polygon
                       points={hexPoints(cx, cy)}
@@ -453,7 +458,7 @@ export default function RealmMapModal({ realmId, realmName, characterId, backend
               {/* so the flat-top hex art inside fills the full cell width and overlaps neighbours in the */}
               {/* transparent corners — no visible gaps between tiles. */}
               {data.tiles.map(tile => {
-                const { cx, cy } = hexCenter(tile.x - layout.minX, tile.y - layout.minY)
+                const { cx, cy } = hexCenter(tile.x - layout.minX, layout.maxY - tile.y)
                 const mapPath = data.mapLookup[String(tile.mapId)]?.path
                 const icon = iconForMapPath(mapPath)
                 return (
