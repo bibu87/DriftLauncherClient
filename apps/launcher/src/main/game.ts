@@ -1,6 +1,6 @@
 import { shell } from 'electron'
 import { exec, spawn } from 'child_process'
-import { existsSync, openSync, readSync, statSync, closeSync } from 'fs'
+import { existsSync, openSync, readSync, readdirSync, statSync, closeSync } from 'fs'
 import { join } from 'path'
 import type { WebContents } from 'electron'
 import { findGameDir, findSteamRoot } from './mods'
@@ -137,18 +137,61 @@ export function launchGame(opts: LaunchOptions = {}): Promise<void> {
   return shell.openExternal(`steam://rungameid/${LO_APP_ID}`)
 }
 
-function findLogPath(): string | null {
+// UE4 normally logs to Mist.log, but falls back to Mist_2.log (then _3, …)
+// when Mist.log is held by another process — a hung previous instance, a
+// second running copy, or the LO Modkit editor, which shares the "Mist"
+// project name and grabs Mist.log for its own session.
+const LOG_FILE_RE = /^Mist(_\d+)?\.log$/i
+
+// Slack when comparing a log's session-start marker against the moment we
+// detected the game process: the log opens a couple of seconds before our
+// 3-second polling loop catches the process.
+const FRESH_SLACK_MS = 30_000
+
+function candidateLogDirs(): string[] {
+  const dirs: string[] = []
   const appData = process.env.LOCALAPPDATA
-  if (appData) {
-    const p = join(appData, 'Mist/Saved/Logs/Mist.log')
-    if (existsSync(p)) return p
-  }
+  if (appData) dirs.push(join(appData, 'Mist/Saved/Logs'))
   const gameDir = findGameDir()
-  if (gameDir) {
-    const p = join(gameDir, 'Mist/Saved/Logs/Mist.log')
-    if (existsSync(p)) return p
+  if (gameDir) dirs.push(join(gameDir, 'Mist/Saved/Logs'))
+  return dirs
+}
+
+// First-line "Log file open" timestamp, or null if unreadable / not a marker.
+function readSessionStart(path: string): number | null {
+  try {
+    const fd = openSync(path, 'r')
+    const buf = Buffer.alloc(256)
+    const n = readSync(fd, buf, 0, buf.length, 0)
+    closeSync(fd)
+    return parseSessionStart(buf.toString('utf8', 0, n).split(/\r?\n/)[0])
+  } catch {
+    return null
   }
-  return null
+}
+
+// The Mist*.log whose session-start marker is at or after `sinceMs` — i.e.
+// the file the game we just launched is writing to. Stale logs (including a
+// live modkit-editor session started earlier) don't qualify, so a null here
+// means the game's log hasn't appeared yet, not that discovery should fall
+// back to guessing.
+function findFreshLogPath(sinceMs: number): string | null {
+  let best: { path: string; ts: number } | null = null
+  for (const dir of candidateLogDirs()) {
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (!LOG_FILE_RE.test(name)) continue
+      const path = join(dir, name)
+      const ts = readSessionStart(path)
+      if (ts !== null && ts >= sinceMs && (!best || ts > best.ts)) best = { path, ts }
+    }
+  }
+  return best?.path ?? null
 }
 
 // EAC may wrap or relaunch the game under a different process name.
@@ -184,8 +227,11 @@ function tailLog(logPath: string, onLines: (lines: string[]) => void): () => voi
       if (size <= pos) return
       const fd = openSync(logPath, 'r')
       const buf = Buffer.alloc(size - pos)
-      readSync(fd, buf, 0, buf.length, pos)
-      closeSync(fd)
+      try {
+        readSync(fd, buf, 0, buf.length, pos)
+      } finally {
+        closeSync(fd)
+      }
       pos = size
       const lines = buf.toString('utf8').split(/\r?\n/).filter(l => l.trim())
       if (lines.length) onLines(lines)
@@ -279,11 +325,14 @@ export async function monitorGame(
   safeSend(sender, 'game:status', 'running' satisfies GameStatus)
   console.log('[game] game process detected')
 
-  // Wait up to 30s for the log file to appear after process starts
+  // Wait up to 90s for this launch's log file to appear. Matching on the
+  // session-start marker (not just file existence) picks the right file when
+  // the game fell back to Mist_2.log because Mist.log is locked.
   let logPath: string | null = null
-  for (let i = 0; i < 10 && !logPath; i++) {
+  for (let i = 0; i < 30; i++) {
+    logPath = findFreshLogPath(gameDetectedAt - FRESH_SLACK_MS)
+    if (logPath) break
     await new Promise(r => setTimeout(r, 3000))
-    logPath = findLogPath()
   }
 
   if (logPath) console.log('[game] tailing log:', logPath)
@@ -300,14 +349,11 @@ export async function monitorGame(
   let primaryClosed = false
   let lastRemoteAddr: string | null = null
 
-  // Until the log file has been rotated for this game launch (UE4 renames the
-  // previous session's Mist.log on startup), we may be reading stale content
-  // from the previous session. Wait for a "Log file open, …" marker whose
-  // timestamp is at or after when we detected the game process.
+  // The chosen file already carried a fresh session marker, but tailLog
+  // re-reads from position 0 (and from scratch after a truncate), so gate
+  // collection on seeing the marker in the tail stream too — stale content
+  // must never contribute IDs.
   let freshSessionSeen = false
-  // Allow some slack: the log can be opened a couple of seconds before our
-  // 3-second polling loop catches the process.
-  const FRESH_SLACK_MS = 30_000
 
   const stopTail = logPath
     ? tailLog(logPath, lines => {
