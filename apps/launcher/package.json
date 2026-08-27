@@ -85,7 +85,7 @@
       "displayName": "Drift Launcher",
       "backgroundColor": "#1a1a1c",
       "customManifestPath": "appx-manifest.xml",
-      "capabilities": ["runFullTrust", "unvirtualizedResources"],
+      "capabilities": ["runFullTrust"],
       "minVersion": "10.0.17763.0",
       "maxVersionTested": "10.0.26100.0",
       "artifactName": "DriftLauncher-${version}-${os}-${arch}-store.${ext}"

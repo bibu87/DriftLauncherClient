@@ -112,14 +112,22 @@ The three identity values must match Partner Center **exactly** or the upload is
 
 ### Manifest template
 
-`apps/launcher/resources/appx-manifest.xml` replaces electron-builder's stock template. It differs in two ways:
+`apps/launcher/resources/appx-manifest.xml` replaces electron-builder's stock template. The only functional difference is **a dependency on `Microsoft.VCLibs.140.00.UWPDesktop`**, the framework package that provides the MSVC runtime the `steamworks.js` native module needs. The Store installs it automatically, so the `vc_redist` troubleshooting step does not apply to Store installs.
 
-- **File-system and registry write virtualisation are disabled.** By default a packaged full-trust app has its `%APPDATA%` / `HKCU` writes redirected into the package's `LocalCache`. The launcher writes to `%APPDATA%`, `%LOCALAPPDATA%\Mist` (game logs) and the Steam library, and with EAC off it spawns the game exe directly — those writes must hit the real locations. Windows only allows this together with the restricted capability `unvirtualizedResources` (`build.appx.capabilities`). Partner Center asks for a justification for restricted capabilities on the **Packages** page; use something like:
+#### Write virtualisation (why the Store build behaves differently)
 
-  > DriftLauncher is a companion launcher for the Steam game Last Oasis. It copies Workshop mod folders into the game's install directory and reads/writes files under %LOCALAPPDATA%\Mist that the game process itself (running outside the package) also writes. With virtualisation enabled those files would be redirected into the package's LocalCache and become invisible to the game.
+A packaged full-trust app has its writes under `%APPDATA%` / `%LOCALAPPDATA%` and `HKCU` redirected into the package's `LocalCache` (`%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\`). Reads are merged, so the app still sees the real files; only new/modified files are redirected. Child processes inherit the redirection. Turning this off requires the restricted capability `unvirtualizedResources`, which Microsoft's capability docs reserve for "desktop PC games published by Microsoft and our partners" — certification denied it for DriftLauncher twice (August 2026), so the Store build runs with virtualisation **enabled**. Do not re-add it; it will be denied again.
 
-  If certification pushes back on the capability, the fallback is to remove `unvirtualizedResources` from `capabilities` and the two `desktop6:*WriteVirtualization` elements from the manifest. The launcher still works — reads are merged from both locations — but its own preferences and sessions then live under `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Roaming\launcher` instead of `%APPDATA%\launcher`.
-- **A dependency on `Microsoft.VCLibs.140.00.UWPDesktop`.** This framework package provides the MSVC runtime that the `steamworks.js` native module needs. The Store installs it automatically, so the `vc_redist` troubleshooting step does not apply to Store installs.
+What that means in practice for the Store build only (the GitHub `.exe` build is unaffected):
+
+| Write | Where it lands |
+|---|---|
+| Launcher preferences / sessions (`%APPDATA%\launcher`) | Real location if the files already exist (e.g. the user ran the GitHub build before), otherwise `LocalCache\Roaming\launcher` — either way the launcher reads them back normally |
+| Mod folder toggles in the Steam library | Real location — not an AppData path, so not virtualised |
+| Game `GameUserSettings.ini` / `Mist.log` written by the game the launcher spawned | Real location. Verified 2026-08-27 on a dev-mode registration of the Store build (community backend, `-LoginRealmID` forwarded): the game created a fresh `Saved\Logs\Mist.log` and rewrote `Saved\Config\WindowsClient\GameUserSettings.ini` in the real `%LOCALAPPDATA%\Mist`, and `LocalCache` stayed completely empty. Files the game creates are *not* redirected in practice, so nothing diverges from Steam-launched sessions. If this ever regresses, the launcher still finds the log via the merged view. |
+| Saves | Server-side; unaffected |
+
+The capability was declared through `build.appx.capabilities` (now `["runFullTrust"]` only) plus `desktop6:FileSystemWriteVirtualization` / `RegistryWriteVirtualization` elements in the manifest; both were removed in 0.0.7.
 
 ### Store tiles
 
