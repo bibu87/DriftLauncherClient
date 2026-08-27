@@ -8,6 +8,15 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
+    version: '0.0.7',
+    date: '2026-08-27',
+    entries: [
+      { type: 'fixed', text: 'Mods deleted from disk are now actually re-downloaded before the game starts — Steam kept reporting a deleted Workshop item as installed, so the launcher declared the download finished instantly and launched the game while Steam was still writing the files. Download completion is now decided by the files on disk, not Steam\'s bookkeeping' },
+      { type: 'fixed', text: 'An empty mod folder left behind in Mist/Content/Mods no longer counts as an installed mod — it is replaced from the Workshop copy at activation, so a realm\'s mods can no longer be silently skipped' },
+      { type: 'changed', text: 'The Microsoft Store package no longer requests the restricted unvirtualizedResources capability. Verified that the launcher and the game it starts still write settings, sessions and logs to their normal locations' },
+    ],
+  },
+  {
     version: '0.0.6',
     date: '2026-08-25',
     entries: [

@@ -1,6 +1,6 @@
 {
   "name": "launcher",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "A custom launcher for Last Oasis — browse realms, manage Workshop mods, and launch the game.",
