@@ -8,6 +8,7 @@
 // Usage:
 //   node scripts/report-realm-mods.js <loBackendUrl> <realmId> <id>[,<id>...]
 //   node scripts/report-realm-mods.js https://realmdrift.com 198806208456622 3766937410
+//   node scripts/report-realm-mods.js https://realmdrift.com 198806208456622 --clear   # empty the record
 //   ... --dry-run     # print the request, send nothing
 //
 // Steam must be running — the backend authenticates the report with a Steam
@@ -21,10 +22,14 @@ const DRIFT_BACKEND_URL = process.env.DRIFT_BACKEND_URL ?? 'https://drift.nextea
 
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
-const [backend, realmIdArg, idsArg] = args.filter(a => !a.startsWith('--'))
+// --clear reports an empty list, i.e. "this realm has no known mods". The
+// backend has no DELETE route, so this is the only way to reset a record
+// (e.g. to re-test first-join discovery on a realm the launcher already knows).
+const clear = args.includes('--clear')
+const [backend, realmIdArg, idsArg = clear ? '' : undefined] = args.filter(a => !a.startsWith('--'))
 
-if (!backend || !realmIdArg || !idsArg) {
-  console.error('[report] usage: node scripts/report-realm-mods.js <loBackendUrl> <realmId> <workshopId>[,<workshopId>...] [--dry-run]')
+if (!backend || !realmIdArg || idsArg === undefined) {
+  console.error('[report] usage: node scripts/report-realm-mods.js <loBackendUrl> <realmId> (<workshopId>[,<workshopId>...] | --clear) [--dry-run]')
   process.exit(1)
 }
 
@@ -42,6 +47,10 @@ if (!Number.isSafeInteger(realmId) || realmId <= 0) {
 const workshopIds = idsArg.split(',').map(s => s.trim()).filter(Boolean)
 if (!workshopIds.every(id => /^\d+$/.test(id))) {
   console.error(`[report] workshop IDs must be numeric, got: ${workshopIds.join(', ')}`)
+  process.exit(1)
+}
+if (workshopIds.length === 0 && !clear) {
+  console.error('[report] no workshop IDs given — pass --clear to intentionally report an empty list')
   process.exit(1)
 }
 

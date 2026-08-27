@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, readdirSync, rmSync, cpSync, mkdirSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync, readdirSync, rmSync, cpSync, mkdirSync, statSync } from 'fs'
 import { join } from 'path'
 import { getClient } from './steam'
 import type { ModStatus } from '../shared'
@@ -84,9 +84,54 @@ function setModinfoActive(folder: string, active: boolean): void {
 
 // ── Workshop item state flags ──────────────────────────────────────────────
 // From Steamworks SDK EItemState:
-const STATE_SUBSCRIBED   = 1
-const STATE_INSTALLED    = 4
-const STATE_NEEDS_UPDATE = 8
+const STATE_SUBSCRIBED       = 1
+const STATE_INSTALLED        = 4
+const STATE_NEEDS_UPDATE     = 8
+const STATE_DOWNLOAD_PENDING = 16
+const STATE_DOWNLOADING      = 32
+
+// ── Mod folder checks ──────────────────────────────────────────────────────
+// A mod folder only counts once it holds modinfo.json and a .pak. Bare
+// directories are common: Steam creates the content folder before it writes
+// any files, and an earlier launcher version could cpSync such an empty
+// folder into the game dir, where it then looked "installed" forever.
+
+function hasModFiles(folder: string | undefined): boolean {
+  if (!folder || !existsSync(join(folder, 'modinfo.json'))) return false
+  try {
+    return readdirSync(folder).some(f => f.toLowerCase().endsWith('.pak'))
+  } catch {
+    return false
+  }
+}
+
+function folderBytes(folder: string): bigint {
+  let total = 0n
+  try {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const p = join(folder, entry.name)
+      if (entry.isDirectory()) total += folderBytes(p)
+      else if (entry.isFile()) total += BigInt(statSync(p).size)
+    }
+  } catch {}
+  return total
+}
+
+type SteamClient = NonNullable<ReturnType<typeof getClient>>
+
+// True only when Steam is done with the item AND the bytes are on disk.
+// STATE_INSTALLED alone is not enough: Steam reports it from its
+// appworkshop_<appid>.acf bookkeeping, which still says "installed" after
+// the content folder has been deleted by hand — DownloadItem() then
+// re-downloads in the background while the flag never drops.
+function isWorkshopItemReady(client: SteamClient, itemId: bigint): boolean {
+  const state = client.workshop.state(itemId)
+  if (state & (STATE_NEEDS_UPDATE | STATE_DOWNLOAD_PENDING | STATE_DOWNLOADING)) return false
+  if (!(state & STATE_INSTALLED)) return false
+  const info = client.workshop.installInfo(itemId)
+  if (!info || !hasModFiles(info.folder)) return false
+  return folderBytes(info.folder) >= info.sizeOnDisk
+}
 
 // ── Public API ─────────────────────────────────────────────────────────────
 
@@ -101,14 +146,15 @@ export function checkMods(workshopIds: string[]): ModStatus[] {
     const subscribed = (state & STATE_SUBSCRIBED) !== 0
     const upToDate   = (state & STATE_NEEDS_UPDATE) === 0
 
-    // "installed" means the mod is present in the game's Mist/Content/Mods folder
-    const installed = gameModsDir ? existsSync(join(gameModsDir, id)) : false
+    // "installed" means the mod's files are present in the game's
+    // Mist/Content/Mods folder — an empty directory does not count.
+    const gameFolder = gameModsDir ? join(gameModsDir, id) : undefined
+    const installed  = hasModFiles(gameFolder)
 
     // Read modinfo from game folder first, fall back to workshop download folder
-    const gameFolder     = gameModsDir ? join(gameModsDir, id) : undefined
     const workshopFolder = client?.workshop.installInfo(itemId)?.folder
       ?? (workshopDir ? join(workshopDir, id) : undefined)
-    const folder = (gameFolder && existsSync(gameFolder)) ? gameFolder : workshopFolder
+    const folder = installed ? gameFolder : workshopFolder
 
     const active = folder ? readModinfoField(folder, 'active') === 'true' : false
     const name   = folder ? readModinfoField(folder, 'title') ?? undefined : undefined
@@ -138,8 +184,11 @@ export async function downloadMods(
   for (const id of workshopIds) {
     const itemId = BigInt(id)
     const state = client.workshop.state(itemId)
-    if (!(state & 1)) await client.workshop.subscribe(itemId)
-    client.workshop.download(itemId, true)
+    if (!(state & STATE_SUBSCRIBED)) await client.workshop.subscribe(itemId)
+    // Steam re-downloads even when its bookkeeping says "installed"; that is
+    // exactly the case after a user deletes the content folder by hand.
+    const accepted = client.workshop.download(itemId, true)
+    console.log(`[mods] download ${id}: state=0x${state.toString(16)} accepted=${accepted}`)
   }
 
   return new Promise((resolve, reject) => {
@@ -148,16 +197,15 @@ export async function downloadMods(
         const itemId = BigInt(id)
         const info = client.workshop.downloadInfo(itemId)
         if (info && info.total > 0n) {
-          const pct = Number((info.current * 100n) / info.total)
-          onProgress(id, pct)
-          // Steam sometimes keeps returning download info even after the file
-          // is fully downloaded — check STATE_INSTALLED to detect true completion.
-          if (client.workshop.state(itemId) & STATE_INSTALLED) {
-            pending.delete(id)
-          }
-        } else if (client.workshop.state(itemId) & STATE_INSTALLED) {
+          onProgress(id, Number((info.current * 100n) / info.total))
+        }
+        // Steam sometimes keeps returning download info after the item is
+        // complete, and reports STATE_INSTALLED before (or without) writing
+        // the files — so completion is decided on disk, not on flags alone.
+        if (isWorkshopItemReady(client, itemId)) {
           onProgress(id, 100)
           pending.delete(id)
+          console.log(`[mods] download ${id}: complete`)
         }
       }
       if (pending.size === 0) {
@@ -275,17 +323,22 @@ export function activateMods(targetIds: string[], workshopDir: string): void {
   if (gameModsDir) {
     // Copy target mods from workshop dir into game dir if they are missing.
     // This restores mods that were removed from the game folder without
-    // requiring a full re-download from Steam.
+    // requiring a full re-download from Steam. A game folder without files
+    // (see hasModFiles) is treated as missing and replaced.
     for (const id of targetIds) {
       const gamePath = join(gameModsDir, id)
       const workshopPath = join(workshopDir, id)
-      if (!existsSync(gamePath) && existsSync(workshopPath)) {
-        try {
-          cpSync(workshopPath, gamePath, { recursive: true })
-          console.log('[mods] copied to game dir:', id)
-        } catch (e) {
-          console.warn('[mods] failed to copy to game dir:', id, (e as Error).message)
-        }
+      if (hasModFiles(gamePath)) continue
+      if (!hasModFiles(workshopPath)) {
+        console.warn('[mods] workshop folder not ready, cannot install:', id)
+        continue
+      }
+      try {
+        if (existsSync(gamePath)) rmSync(gamePath, { recursive: true, force: true })
+        cpSync(workshopPath, gamePath, { recursive: true })
+        console.log('[mods] copied to game dir:', id)
+      } catch (e) {
+        console.warn('[mods] failed to copy to game dir:', id, (e as Error).message)
       }
     }
 
