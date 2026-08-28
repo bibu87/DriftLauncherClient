@@ -9,7 +9,17 @@ import SettingsPage from './pages/SettingsPage'
 import ChangelogPage from './pages/ChangelogPage'
 import NewsPage from './pages/NewsPage'
 import { useLauncherStore } from './store/launcher'
+import { useAuthStore } from './store/auth'
 import { PINNED_BACKEND_URLS } from '../shared'
+
+// Realms and Mods need a Last Oasis session; News, Changelog and Settings do
+// not, so a user without Steam still has somewhere to be. Sending them to News
+// rather than back to /login keeps the shell (and the sign-in button) visible.
+function RequireSession({ children }: { children: React.JSX.Element }): React.JSX.Element {
+  const lo = useAuthStore(s => s.lo)
+  if (!lo) return <Navigate to="/news" replace />
+  return children
+}
 
 function AppRoutes(): React.JSX.Element {
   const { hydrate, prefsLoaded, settings, refreshNews } = useLauncherStore()
@@ -50,8 +60,8 @@ function AppRoutes(): React.JSX.Element {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<AppLayout />}>
-        <Route path="/servers" element={<ServerBrowser />} />
-        <Route path="/mods" element={<ModsManager />} />
+        <Route path="/servers" element={<RequireSession><ServerBrowser /></RequireSession>} />
+        <Route path="/mods" element={<RequireSession><ModsManager /></RequireSession>} />
         <Route path="/news" element={<NewsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/changelog" element={<ChangelogPage />} />

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, readdirSync, rmSync, cpSync, mkdirSync, statSync } from 'fs'
+import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { getClient } from './steam'
 import type { ModStatus } from '../shared'
@@ -28,15 +29,51 @@ export function findGameDir(): string | null {
   return existsSync(dir) ? dir : null
 }
 
+// Steam records its install path in the registry, which is the only reliable
+// source when the user moved it off the default drive. Falls back to the
+// standard locations when the query fails (no reg.exe, key absent).
+function readSteamPathFromRegistry(): string | null {
+  const keys: [string, string][] = [
+    ['HKCU\\Software\\Valve\\Steam', 'SteamPath'],
+    ['HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'],
+  ]
+  for (const [key, value] of keys) {
+    try {
+      const out = execFileSync('reg', ['query', key, '/v', value], {
+        encoding: 'utf8',
+        timeout: 5000,
+        windowsHide: true,
+      })
+      const match = out.match(/REG_SZ\s+(.+)/)
+      const path = match?.[1].trim()
+      if (path) return path
+    } catch {
+      // key missing or reg.exe unavailable — try the next one
+    }
+  }
+  return null
+}
+
+// Only a successful lookup is cached. A miss has to stay re-probeable: the
+// signed-out footer polls this to notice Steam being installed while the
+// launcher is open, and a sticky negative would leave it saying "install
+// Steam" forever. A hit cannot go stale short of uninstalling Steam mid-session.
+let steamRootCache: string | null = null
+
 export function findSteamRoot(): string | null {
+  if (steamRootCache !== null) return steamRootCache
   const candidates = [
+    readSteamPathFromRegistry(),
     process.env['ProgramFiles(x86)'] ? join(process.env['ProgramFiles(x86)']!, 'Steam') : null,
     'C:/Program Files (x86)/Steam',
     'C:/Program Files/Steam',
   ].filter(Boolean) as string[]
 
   for (const p of candidates) {
-    if (existsSync(join(p, 'steamapps'))) return p
+    if (existsSync(join(p, 'steamapps'))) {
+      steamRootCache = p
+      return p
+    }
   }
   return null
 }

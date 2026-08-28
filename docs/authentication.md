@@ -35,7 +35,17 @@ Implemented in [`steam.ts`](../apps/launcher/src/main/steam.ts).
 - The Steamworks SDK (`steamworks.js`) is initialised lazily for App ID **903950**.
 - `getSessionTicketWithSteamId()` returns a hex-encoded auth ticket plus your Steam ID and persona name.
 - Tickets expire roughly 3 minutes after issue. The launcher does not cancel them; they expire naturally.
-- If Steam isn't running, init fails. The login screen will surface this and offers a **Retry** button — every retry attempts a fresh init.
+- If Steam isn't running, init fails. Rather than holding the user on the boot screen, the launcher hands them the app shell signed out (see below) — every sign-in attempt from there runs a fresh init.
+
+## Running signed out
+
+Steam is required to *play*, not to open the launcher. When init fails, `useSteamAuth` reports the distinct status `signed-out` (as opposed to `error`, which is any other sign-in failure and still offers **Retry**), and the boot screen routes to `/news` inside the normal shell:
+
+- **News** and **Changelog** work — news comes from the Steam Web API over plain HTTP, so it needs no Steam client. **Settings** works too.
+- **Realms** and **Mods** are shown but inert, with a padlock; `RequireSession` in `App.tsx` bounces their routes back to `/news`.
+- A footer bar carries the **Sign in with Steam** button, bottom right. Its message comes from `steam:status`, which reports `running` (a live `steamworks.js` init) and `installed` (registry `SteamPath` / `InstallPath`, then the default install directories). The footer carries exactly one action, and only ever one that can succeed: with Steam absent, signing in cannot get past the ticket call, so the button is **Install Steam** instead — a sign-in button there would spin and land back on the same message. Steam present but closed keeps **Sign in with Steam**, which is a real retry: it re-inits Steamworks and succeeds once Steam is up. The status is re-read on mount and on every window focus, so returning from installing or starting Steam updates the footer without a restart.
+
+To exercise this on a machine that does have Steam, set `VITE_DEV_STEAM=stopped` or `VITE_DEV_STEAM=missing` before `pnpm dev` (or `localStorage['drift:dev-steam']` at runtime). Dev builds only.
 
 ## Step 2 — Last Oasis login
 

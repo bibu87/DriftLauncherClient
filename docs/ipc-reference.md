@@ -29,6 +29,7 @@ There is no `nodeIntegration` enabled in the renderer; this is the only path for
 |---|---|---|---|
 | `getTicket()` | `steam:get-ticket` | invoke | Returns `{ ticket, steamId, name }`. Throws if Steam unavailable. |
 | `getAvatarUrl()` | `steam:avatar-url` | invoke | Returns the medium-size Steam avatar URL or `null`. |
+| `getStatus()` | `steam:status` | invoke | `{ running, installed }`. `running` is a live Steamworks init; `installed` is a registry/disk check. Drives the signed-out footer. |
 
 ## `api.lo` — Last Oasis backend
 

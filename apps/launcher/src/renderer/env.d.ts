@@ -1,4 +1,4 @@
-import type { LOLoginResult, StoredSession, RealmSearchResult, LauncherPrefs } from '../preload/index'
+import type { LOLoginResult, StoredSession, SteamStatus, RealmSearchResult, LauncherPrefs } from '../preload/index'
 import type { Realm, RealmMap, RealmSearchFilters, RealmModRecord, ModStatus, DownloadProgress, WalkerPreferences, NewsItem } from '../shared'
 
 interface API {
@@ -8,6 +8,7 @@ interface API {
   steam: {
     getTicket(): Promise<{ ticket: string; steamId: string; name: string }>
     getAvatarUrl(): Promise<string | null>
+    getStatus(): Promise<SteamStatus>
   }
   workshop: {
     getPreviewUrls(workshopIds: string[]): Promise<Record<string, string>>

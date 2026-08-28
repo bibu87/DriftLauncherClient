@@ -1,14 +1,21 @@
 import React, { useEffect } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
+import { useSteamAuth } from '../hooks/useSteamAuth'
+import type { AuthStatus } from '../hooks/useSteamAuth'
+import type { SteamStatus } from '../../preload/index'
 import { useLauncherStore } from '../store/launcher'
 import type { GameStatus, PlayPhase } from '../store/launcher'
 import driftLauncherLogo from '../assets/drift_launcher.svg'
 
 export default function AppLayout(): React.JSX.Element {
-  const { lo, avatarUrl, setAvatarUrl } = useAuthStore()
+  const { lo, avatarUrl, setAvatarUrl, steamStatus, refreshSteamStatus } = useAuthStore()
   const { quickPlayServer, gameStatus, playState, setGameStatus, play, news, readNewsIds } = useLauncherStore()
   const navigate = useNavigate()
+  // A second useSteamAuth instance, independent of the one on the boot screen:
+  // by the time this layout is mounted signed-out, Login has unmounted and this
+  // is the hook that owns any later sign-in attempt.
+  const { status: authStatus, error: authError, authenticate } = useSteamAuth()
   const unreadNews = news.reduce((n, item) => n + (readNewsIds.includes(item.gid) ? 0 : 1), 0)
 
   useEffect(() => {
@@ -16,14 +23,32 @@ export default function AppLayout(): React.JSX.Element {
     return off
   }, [setGameStatus])
 
+  // Only worth asking once there is a session — the lookup needs Steam, and a
+  // signed-out user would just log a failure on every mount.
   useEffect(() => {
-    if (!avatarUrl) {
+    if (lo && !avatarUrl) {
       window.api.steam
         .getAvatarUrl()
         .then(url => { if (url) setAvatarUrl(url) })
         .catch(err => console.warn('[avatar] lookup failed:', err))
     }
-  }, [avatarUrl, setAvatarUrl])
+  }, [lo, avatarUrl, setAvatarUrl])
+
+  // Steam can be installed or started while the launcher sits here, and this
+  // layout stays mounted across route changes — so re-check on every focus as
+  // well as on mount. Coming back from installing or starting Steam swaps the
+  // footer to a working sign-in button without a restart.
+  useEffect(() => {
+    if (lo) return
+    refreshSteamStatus()
+    const onFocus = (): void => { refreshSteamStatus() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [lo, refreshSteamStatus])
+
+  useEffect(() => {
+    if (authStatus === 'done') navigate('/servers', { replace: true })
+  }, [authStatus, navigate])
 
   const busy = gameStatus === 'launching' || gameStatus === 'running' || playState.phase !== 'idle'
   const canPlay = !!quickPlayServer && !busy
@@ -43,8 +68,20 @@ export default function AppLayout(): React.JSX.Element {
 
         {/* Nav */}
         <nav className="flex-1 flex flex-col gap-1 p-3 pt-4">
-          <SideNavLink to="/servers" icon={<ServersIcon />} label="Realms" />
-          <SideNavLink to="/mods" icon={<ModsIcon />} label="Mods" />
+          <SideNavLink
+            to="/servers"
+            icon={<ServersIcon />}
+            label="Realms"
+            disabled={!lo}
+            disabledHint="Sign in with Steam to browse realms"
+          />
+          <SideNavLink
+            to="/mods"
+            icon={<ModsIcon />}
+            label="Mods"
+            disabled={!lo}
+            disabledHint="Sign in with Steam to manage mods"
+          />
           <SideNavLink to="/news" icon={<NewsIcon />} label="News" badge={unreadNews} />
           <SideNavLink to="/settings" icon={<SettingsIcon />} label="Settings" />
           <SideNavLink to="/changelog" icon={<ChangelogIcon />} label="Changelog" />
@@ -52,6 +89,10 @@ export default function AppLayout(): React.JSX.Element {
 
         {/* Bottom: selected server indicator + user */}
         <div className="p-3 border-t border-gray-800 flex flex-col gap-2">
+          {/* Quick play and PLAY are meaningless without a session — the realm
+              list they act on cannot be loaded signed out. */}
+          {lo && (
+          <>
           {quickPlayServer ? (
             <div className="px-2 py-1.5 rounded bg-gray-800 text-xs">
               <span className="text-gray-500 block">Quick Play</span>
@@ -84,6 +125,8 @@ export default function AppLayout(): React.JSX.Element {
           >
             {getPlayLabel(playState, gameStatus)}
           </button>
+          </>
+          )}
 
           {lo && (
             <div className="flex items-center gap-2 px-1 pt-1">
@@ -113,9 +156,91 @@ export default function AppLayout(): React.JSX.Element {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 overflow-hidden">
-        <Outlet />
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <Outlet />
+        </div>
+        {!lo && (
+          <SignedOutBar
+            steamStatus={steamStatus}
+            authStatus={authStatus}
+            authError={authError}
+            onSignIn={authenticate}
+          />
+        )}
       </main>
+    </div>
+  )
+}
+
+const STEAM_DOWNLOAD_URL = "https://store.steampowered.com/about/"
+
+// Footer for the signed-out shell. News and Changelog work without Steam, so
+// this explains what is missing and offers the one action that fixes it rather
+// than blocking the whole window the way the old login screen did.
+function SignedOutBar({
+  steamStatus,
+  authStatus,
+  authError,
+  onSignIn,
+}: {
+  steamStatus: SteamStatus | null
+  authStatus: AuthStatus
+  authError: string | null
+  onSignIn: () => void
+}): React.JSX.Element {
+  const signingIn = authStatus === 'steam' || authStatus === 'lo'
+  const needsInstall = steamStatus !== null && !steamStatus.installed
+  const needsStart = steamStatus !== null && steamStatus.installed && !steamStatus.running
+
+  const message = needsInstall
+    ? 'Steam is required to sign in, install mods and start Last Oasis. Install Steam to use everything Drift Launcher does.'
+    : needsStart
+      ? 'Steam is not running. Start Steam, then sign in to browse realms, manage mods and play.'
+      : authStatus === 'error' && authError
+        ? authError
+        : 'Sign in with Steam to browse realms, manage mods and play. News and the changelog are available without signing in.'
+
+  return (
+    <div className="flex items-center gap-4 px-6 py-3 border-t border-gray-800 bg-gray-900 flex-shrink-0">
+      <div className="flex items-start gap-2 min-w-0 flex-1">
+        <span
+          className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
+            needsInstall || needsStart ? 'bg-amber-500' : 'bg-gray-600'
+          }`}
+        />
+        <p className="text-xs text-gray-400 leading-relaxed">{message}</p>
+      </div>
+
+      {/* Exactly one action, and only ever one that can succeed. With no Steam
+          installed, signing in cannot get past the ticket call, so the button
+          would spin and land back on this same message — the install link is
+          the only thing that moves the user forward. */}
+      <div className="flex items-center flex-shrink-0">
+        {needsInstall ? (
+          <button
+            onClick={() => window.api.shell.openExternal(STEAM_DOWNLOAD_URL)}
+            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors"
+          >
+            Install Steam
+          </button>
+        ) : (
+          <button
+            onClick={onSignIn}
+            disabled={signingIn}
+            className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors inline-flex items-center gap-2 ${
+              signingIn
+                ? 'bg-gray-700 text-gray-500 cursor-not-allowed'
+                : 'bg-blue-600 hover:bg-blue-500 text-white'
+            }`}
+          >
+            {signingIn && (
+              <span className="inline-block w-3 h-3 rounded-full border-2 border-white/70 border-t-transparent animate-spin" />
+            )}
+            {signingIn ? 'Signing in…' : 'Sign in with Steam'}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -129,7 +254,36 @@ function getPlayLabel(playState: PlayPhase, gameStatus: GameStatus): string {
   return 'PLAY'
 }
 
-function SideNavLink({ to, icon, label, badge }: { to: string; icon: React.ReactNode; label: string; badge?: number }): React.JSX.Element {
+function SideNavLink({
+  to,
+  icon,
+  label,
+  badge,
+  disabled,
+  disabledHint,
+}: {
+  to: string
+  icon: React.ReactNode
+  label: string
+  badge?: number
+  disabled?: boolean
+  disabledHint?: string
+}): React.JSX.Element {
+  // Rendered as inert text rather than hidden: the entries stay visible so it
+  // is clear what signing in unlocks.
+  if (disabled) {
+    return (
+      <span
+        title={disabledHint}
+        className="flex items-center gap-3 px-3 py-2 rounded text-sm font-medium text-gray-600 cursor-not-allowed select-none"
+      >
+        <span className="w-4 h-4 flex-shrink-0">{icon}</span>
+        <span className="flex-1">{label}</span>
+        <LockIcon />
+      </span>
+    )
+  }
+
   return (
     <NavLink
       to={to}
@@ -149,6 +303,14 @@ function SideNavLink({ to, icon, label, badge }: { to: string; icon: React.React
         </span>
       )}
     </NavLink>
+  )
+}
+
+function LockIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3 flex-shrink-0 opacity-70">
+      <path d="M8 1a3 3 0 0 0-3 3v2H4.5A1.5 1.5 0 0 0 3 7.5v6A1.5 1.5 0 0 0 4.5 15h7a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 11.5 6H11V4a3 3 0 0 0-3-3zm2 5H6V4a2 2 0 1 1 4 0v2z"/>
+    </svg>
   )
 }
 

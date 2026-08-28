@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron'
 import axios from 'axios'
-import { getSteamTicket } from './steam'
+import { getSteamTicket, isAvailable as isSteamRunning } from './steam'
 import { getAvatarUrl } from './avatar'
 import { saveSession, loadSession, loadAllSessions, clearSession } from './session'
 import {
@@ -16,7 +16,7 @@ import {
   encodeDeleteWalkerPreferenceRequest,
   postLoProtobuf,
 } from './lo'
-import { checkMods, downloadMods, activateMods, findWorkshopDir, listInstalledMods, listAllMods, removeMod, toggleMod, subscribeMod, unsubscribeMod } from './mods'
+import { checkMods, downloadMods, activateMods, findSteamRoot, findWorkshopDir, listInstalledMods, listAllMods, removeMod, toggleMod, subscribeMod, unsubscribeMod } from './mods'
 import { launchGame, monitorGame } from './game'
 import { loadPrefs, savePrefs, getBackendUrls } from './prefs'
 import { getAllRealmMods, getRealmMods, reportRealmMods, pullFromBackend, clearRealmMods } from './realm-mods'
@@ -43,6 +43,15 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle('steam:avatar-url', () => getAvatarUrl())
+
+  // Drives the signed-out UI: the launcher runs without Steam, but nothing that
+  // needs an account works until it is there. "installed" is a filesystem/registry
+  // check rather than an API call, so a user who has Steam but has not started it
+  // is asked to launch it instead of being told to install it again.
+  ipcMain.handle('steam:status', () => ({
+    running: isSteamRunning(),
+    installed: findSteamRoot() !== null,
+  }))
 
   ipcMain.handle(
     'lo:login',

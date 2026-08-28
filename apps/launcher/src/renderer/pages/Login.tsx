@@ -12,8 +12,12 @@ export default function Login(): React.JSX.Element {
     restoreOrAuthenticate()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Signing in is not a precondition for using the launcher. When Steam is
+  // missing we hand the user the app shell on News rather than stranding them
+  // here — the sign-in button follows them into it.
   useEffect(() => {
     if (status === 'done') navigate('/servers', { replace: true })
+    if (status === 'signed-out') navigate('/news', { replace: true })
   }, [status, navigate])
 
   // Dev hook: window.__mockAuth({ banned: true }) from DevTools to drive the
@@ -83,12 +87,20 @@ export default function Login(): React.JSX.Element {
       {status === 'error' && (
         <div className="text-center">
           <p className="text-red-400 text-sm mb-4 max-w-sm">{error}</p>
-          <button
-            onClick={authenticate}
-            className="px-6 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg font-medium transition-colors text-sm"
-          >
-            Retry
-          </button>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              onClick={authenticate}
+              className="px-6 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg font-medium transition-colors text-sm"
+            >
+              Retry
+            </button>
+            <button
+              onClick={() => navigate('/news', { replace: true })}
+              className="px-6 py-2 rounded-lg border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 font-medium transition-colors text-sm"
+            >
+              Continue without signing in
+            </button>
+          </div>
         </div>
       )}
     </div>

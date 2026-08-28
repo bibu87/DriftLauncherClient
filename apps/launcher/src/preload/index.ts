@@ -8,7 +8,15 @@ export type LOLoginResult =
   | { ok: true; banned: false; token: string; playerName: string; motd: string }
   | { ok: false; banned: true; banMessage: string; banEndDate: number }
 
+// Whether Steam is usable right now. `installed` is a disk/registry check, so
+// it stays true for a user who simply has not started Steam yet.
+export interface SteamStatus {
+  running: boolean
+  installed: boolean
+}
+
 export interface StoredSession {
+
   token: string
   playerName: string
   motd: string
@@ -31,6 +39,8 @@ const api = {
       ipcRenderer.invoke('steam:get-ticket'),
     getAvatarUrl: (): Promise<string | null> =>
       ipcRenderer.invoke('steam:avatar-url'),
+    getStatus: (): Promise<SteamStatus> =>
+      ipcRenderer.invoke('steam:status'),
   },
   workshop: {
     getPreviewUrls: (workshopIds: string[]): Promise<Record<string, string>> =>

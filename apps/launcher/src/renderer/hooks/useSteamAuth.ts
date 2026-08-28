@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { useAuthStore } from '../store/auth'
+import { useAuthStore, devSteamOverride } from '../store/auth'
 import { PROD_BACKEND_URL } from '../../shared'
 
 // Dev sticky-ban: localStorage('drift:dev-force-ban') drives a mock ban.
@@ -17,7 +17,19 @@ function devBanFlagActive(): boolean {
   return import.meta.env.DEV && !!localStorage.getItem('drift:dev-force-ban')
 }
 
-export type AuthStatus = 'idle' | 'checking-session' | 'steam' | 'lo' | 'done' | 'error' | 'banned'
+// 'signed-out' is distinct from 'error': it means the launcher could not reach
+// Steam at all (not installed, or installed but not running), which is a normal
+// state to browse the app in rather than a failure to retry. Everything else
+// that goes wrong during sign-in stays 'error'.
+export type AuthStatus =
+  | 'idle'
+  | 'checking-session'
+  | 'steam'
+  | 'lo'
+  | 'done'
+  | 'signed-out'
+  | 'error'
+  | 'banned'
 
 interface BanInfo {
   message: string
@@ -47,7 +59,7 @@ export function useSteamAuth(): SteamAuthState {
   const [error, setError] = useState<string | null>(null)
   const [banInfo, setBanInfo] = useState<BanInfo | null>(null)
   const [warnings, setWarnings] = useState<BackendWarning[]>([])
-  const { setSteam, setSession, setPrimaryBackend, setBanWarnings } = useAuthStore()
+  const { setSteam, setSession, setPrimaryBackend, setBanWarnings, refreshSteamStatus } = useAuthStore()
 
   // Full login flow: fetches a Steam ticket per configured backend (tickets are
   // one-shot) and logs into each. Per-backend ban or login failure is collected
@@ -59,6 +71,14 @@ export function useSteamAuth(): SteamAuthState {
     setError(null)
     setWarnings([])
     setBanWarnings([])
+
+    if (devSteamOverride()) {
+      console.warn('[dev] drift:dev-steam active — forcing the signed-out state')
+      setError('Steam not available — ensure Steam is running, then try again.')
+      await refreshSteamStatus()
+      setStatus('signed-out')
+      return
+    }
 
     try {
       // First ticket — also populates Steam identity in the store.
@@ -141,9 +161,13 @@ export function useSteamAuth(): SteamAuthState {
       setStatus('done')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed')
-      setStatus('error')
+      // Ask the main process why rather than parsing the thrown message: a
+      // missing Steam client is a state the user can browse the app in, while
+      // anything else is worth offering a retry for.
+      const steam = await refreshSteamStatus()
+      setStatus(steam && !steam.running ? 'signed-out' : 'error')
     }
-  }, [setSteam, setSession, setPrimaryBackend, setBanWarnings])
+  }, [setSteam, setSession, setPrimaryBackend, setBanWarnings, refreshSteamStatus])
 
   // Log into every configured backend that isn't in `haveSessions`, one fresh
   // Steam ticket each (they're single-use). Best-effort: failures become
@@ -199,8 +223,8 @@ export function useSteamAuth(): SteamAuthState {
     setStatus('checking-session')
     // Dev sticky-ban: skip session restore so authenticate() (which honours
     // the same flag per-backend) runs and the ban screen / toast can show.
-    if (devBanFlagActive()) {
-      console.warn('[dev] drift:dev-force-ban active — bypassing session restore')
+    if (devBanFlagActive() || devSteamOverride()) {
+      console.warn('[dev] steam/ban override active — bypassing session restore')
       await authenticate()
       return false
     }
