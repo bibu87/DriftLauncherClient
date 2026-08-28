@@ -112,7 +112,13 @@ The three identity values must match Partner Center **exactly** or the upload is
 
 ### Manifest template
 
-`apps/launcher/resources/appx-manifest.xml` replaces electron-builder's stock template. The only functional difference is **a dependency on `Microsoft.VCLibs.140.00.UWPDesktop`**, the framework package that provides the MSVC runtime the `steamworks.js` native module needs. The Store installs it automatically, so the `vc_redist` troubleshooting step does not apply to Store installs.
+`apps/launcher/resources/appx-manifest.xml` replaces electron-builder's stock template. It is now functionally identical to the stock one and is kept only so the decisions below stay documented in the file itself.
+
+#### The MSVC runtime (why 0.0.7 failed certification)
+
+0.0.7 declared a `PackageDependency` on **`Microsoft.VCLibs.140.00.UWPDesktop`**, on the assumption that it supplied the MSVC runtime the `steamworks.js` native module needs. It does not. That framework package ships the UWP variants — `vcruntime140_app.dll`, `msvcp140_app.dll` — and the module imports plain `VCRUNTIME140.dll`, which nothing in the package graph provided. On certification's clean OS image the `.node` failed to load and the process died during startup, before any window existed; the report came back as **"the product crashes at launch" (10.1.2.10 Functionality)**.
+
+Since 0.0.8 the runtime is shipped app-local instead (`apps/launcher/vendor/vcruntime140.dll`, see that folder's README for provenance and placement) and the dependency is gone. Do not re-add it.
 
 #### Write virtualisation (why the Store build behaves differently)
 

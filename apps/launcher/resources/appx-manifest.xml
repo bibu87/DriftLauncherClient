@@ -4,11 +4,17 @@
   electron-builder substitutes the ${...} macros from package.json "build.appx"
   at pack time (see docs/build-and-release.md → "Microsoft Store build").
 
-  The only difference from electron-builder's stock template is a dependency
-  on the Microsoft.VCLibs.140.00.UWPDesktop framework, which supplies the
-  MSVC runtime the steamworks.js native module needs. The Store installs it
-  automatically, so the "vc_redist" troubleshooting step in the README does
-  not apply to Store installs.
+  This is electron-builder's stock template with no functional changes; it is
+  kept as a custom template only so the choices below stay documented and
+  reviewable.
+
+  No PackageDependency on Microsoft.VCLibs.140.00.UWPDesktop. 0.0.7 declared one
+  on the theory that it supplied the MSVC runtime the steamworks.js native module
+  needs. It does not: that framework package ships the UWP-suffixed variants
+  (vcruntime140_app.dll), which do not satisfy the module's import of
+  VCRUNTIME140.dll. Certification failed 0.0.7 with "the product crashes at
+  launch" as a result. The runtime is now shipped app-local instead — see
+  apps/launcher/vendor/README.md. Do not re-add the dependency.
 
   Write virtualisation is deliberately left at the default (enabled).
   Disabling it needs the restricted capability "unvirtualizedResources",
@@ -39,7 +45,6 @@
   </Resources>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="${minVersion}" MaxVersionTested="${maxVersionTested}" />
-    <PackageDependency Name="Microsoft.VCLibs.140.00.UWPDesktop" MinVersion="14.0.30704.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
   </Dependencies>
   ${capabilities}
   <Applications>

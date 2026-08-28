@@ -1,3 +1,6 @@
+// Must stay the first local import: it installs the process-level error handlers
+// that keep a failure in any module below from killing startup.
+import './crash-guard'
 import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'path'
 import { existsSync } from 'fs'
@@ -60,7 +63,13 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
-  registerIpcHandlers()
+  // A window is created even if handler registration throws: a launcher that
+  // opens and reports an error beats one that exits before drawing anything.
+  try {
+    registerIpcHandlers()
+  } catch (err) {
+    console.error('[main] registerIpcHandlers failed:', err)
+  }
   createWindow()
 
   // Refresh the local realm-mods cache from the backend's shared/consensus

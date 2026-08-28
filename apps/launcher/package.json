@@ -33,11 +33,19 @@
       {
         "from": "lo-protos",
         "to": "lo-protos"
+      },
+      {
+        "from": "vendor/vcruntime140.dll",
+        "to": "app.asar.unpacked/node_modules/steamworks.js/dist/win64/vcruntime140.dll"
       }
     ],
     "extraFiles": [
       "steam_api64.dll",
-      "steam_appid.txt"
+      "steam_appid.txt",
+      {
+        "from": "vendor/vcruntime140.dll",
+        "to": "vcruntime140.dll"
+      }
     ],
     "asarUnpack": [
       "**/node_modules/steamworks.js/**"

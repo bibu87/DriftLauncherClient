@@ -67,7 +67,7 @@ Error: The specified module could not be found.
 \\?\C:\Users\...\AppData\Local\Temp\<random>\...\steamworksjs.win32-x64-msvc.node
 ```
 
-The launcher's Steam native module depends on the **Microsoft Visual C++ Redistributable for Visual Studio 2015–2022 (x64)**. It's almost always already present on machines that have Steam or any modern game installed, but a fresh Windows install (or VM) won't have it. Install [`vc_redist.x64.exe`](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft and re-launch. (The Microsoft Store build pulls the runtime in automatically, so this only affects the GitHub builds.)
+The launcher's Steam native module imports `VCRUNTIME140.dll` from the **Microsoft Visual C++ Redistributable for Visual Studio 2015–2022 (x64)**. As of 0.0.8 the launcher ships that DLL alongside its own files, so this should no longer happen on any build. If you see it on an older release, either update or install [`vc_redist.x64.exe`](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft and re-launch.
 
 ---
 
