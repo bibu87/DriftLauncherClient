@@ -8,12 +8,21 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
+    version: '0.0.8',
+    date: '2026-08-28',
+    entries: [
+      { type: 'fixed', text: 'The launcher no longer closes itself at startup on a machine without the Visual C++ 2015-2022 runtime. It needed that runtime to talk to Steam and loaded it before drawing anything, so the window never appeared. The runtime now ships with the launcher' },
+      { type: 'fixed', text: 'Sign-in no longer depends on which folder the launcher was started from, which could stop it finding Steam on some installs' },
+      { type: 'changed', text: 'The launcher now opens without Steam instead of stopping at the sign-in screen. News, the changelog and settings work signed out; Realms and Mods stay visible but locked. A bar along the bottom says what is missing — Steam not installed, Steam not running, or just not signed in — and carries the one button that helps: Install Steam, or Sign in with Steam' },
+      { type: 'fixed', text: 'Steam is now found when it is installed somewhere other than the default folder — its location is read from the registry, so mod downloads and game launching work on a second drive instead of the launcher behaving as though Steam were absent' },
+    ],
+  },
+  {
     version: '0.0.7',
     date: '2026-08-27',
     entries: [
       { type: 'fixed', text: 'Mods deleted from disk are now actually re-downloaded before the game starts — Steam kept reporting a deleted Workshop item as installed, so the launcher declared the download finished instantly and launched the game while Steam was still writing the files. Download completion is now decided by the files on disk, not Steam\'s bookkeeping' },
       { type: 'fixed', text: 'An empty mod folder left behind in Mist/Content/Mods no longer counts as an installed mod — it is replaced from the Workshop copy at activation, so a realm\'s mods can no longer be silently skipped' },
-      { type: 'changed', text: 'The Microsoft Store package no longer requests the restricted unvirtualizedResources capability. Verified that the launcher and the game it starts still write settings, sessions and logs to their normal locations' },
     ],
   },
   {
