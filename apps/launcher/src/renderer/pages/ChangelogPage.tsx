@@ -8,6 +8,16 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
+    version: '0.0.9',
+    date: '2026-08-31',
+    entries: [
+      { type: 'fixed', text: 'The launcher no longer claims Steam is not running when it actually is. Signing in needs four things — Steam installed, Steam running, an account logged into Steam, and that account owning Last Oasis — and the bar along the bottom now says which one is missing instead of blaming the wrong one' },
+      { type: 'fixed', text: 'A freshly installed Steam that has never been started is now recognised. The launcher used to look for a folder Steam only creates on its first run, so it told people who had just installed Steam to install Steam' },
+      { type: 'changed', text: 'The signed-out bar always carries the one button that actually helps: Install Steam, Start Steam (which launches Steam directly and works even before Steam has ever run), Open Steam to log in, or View Last Oasis on Steam when the logged-in account does not own the game' },
+      { type: 'changed', text: 'While signed out, the launcher re-checks Steam every few seconds — install it, start it or log in, and the bar moves on by itself instead of waiting for a switch back to the launcher' },
+    ],
+  },
+  {
     version: '0.0.8',
     date: '2026-08-28',
     entries: [
