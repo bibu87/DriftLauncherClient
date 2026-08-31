@@ -35,7 +35,7 @@ Implemented in [`steam.ts`](../apps/launcher/src/main/steam.ts).
 - The Steamworks SDK (`steamworks.js`) is initialised lazily for App ID **903950**.
 - `getSessionTicketWithSteamId()` returns a hex-encoded auth ticket plus your Steam ID and persona name.
 - Tickets expire roughly 3 minutes after issue. The launcher does not cancel them; they expire naturally.
-- If Steam isn't running, init fails. Rather than holding the user on the boot screen, the launcher hands them the app shell signed out (see below) — every sign-in attempt from there runs a fresh init.
+- Init fails when Steam isn't running — but also when nobody is logged into Steam, or the logged-in account doesn't own Last Oasis (`SteamAPI_Init` refuses an unowned app), so an init failure alone never says which. Rather than holding the user on the boot screen, the launcher hands them the app shell signed out (see below) — every sign-in attempt from there runs a fresh init.
 
 ## Running signed out
 
@@ -43,9 +43,9 @@ Steam is required to *play*, not to open the launcher. When init fails, `useStea
 
 - **News** and **Changelog** work — news comes from the Steam Web API over plain HTTP, so it needs no Steam client. **Settings** works too.
 - **Realms** and **Mods** are shown but inert, with a padlock; `RequireSession` in `App.tsx` bounces their routes back to `/news`.
-- A footer bar carries the **Sign in with Steam** button, bottom right. Its message comes from `steam:status`, which reports `running` (a live `steamworks.js` init) and `installed` (registry `SteamPath` / `InstallPath`, then the default install directories). The footer carries exactly one action, and only ever one that can succeed: with Steam absent, signing in cannot get past the ticket call, so the button is **Install Steam** instead — a sign-in button there would spin and land back on the same message. Steam present but closed keeps **Sign in with Steam**, which is a real retry: it re-inits Steamworks and succeeds once Steam is up. The status is re-read on mount and on every window focus, so returning from installing or starting Steam updates the footer without a restart.
+- A footer bar carries a single action, bottom right. Its message comes from `steam:status`, which names the first missing prerequisite for a Steam sign-in, in order: `installed` (registry `SteamPath` / `InstallPath`, then the default install directories), `running` (Steam's `ActiveProcess` pid, verified alive), `loggedIn` (`ActiveUser` non-zero) and `sessionReady` (a live `steamworks.js` init, which additionally requires the logged-in account to *own* Last Oasis). `sessionReady` alone proves all four; the registry checks exist because `SteamAPI_Init` failure must never be reported as "Steam is not running" — Store certification ran Steam under an account without Last Oasis, saw exactly that message, and failed 10.1.2.10 with "launcher cannot detect Steam even when Steam is running". The footer carries exactly one action, and only ever one that can succeed: **Install Steam** (not installed), **Start Steam** (installed, not running) and **Open Steam** (running, nobody logged in) — both spawn `steam.exe` directly, because the `steam://` protocol handler is only registered on Steam's first run and a fresh install would click into silence — **View Last Oasis on Steam** (logged in, account doesn't own the game), or **Sign in with Steam** once `sessionReady` is true. The status is re-read on mount, on every window focus, and on a 5-second poll while signed out — Steam boots and logs in inside its own windows, so the footer walks itself through installed → running → logged in without the user alt-tabbing back. The Steamworks init is only attempted once the registry says running-and-logged-in, so the poll doesn't log a failed init every tick; sign-in itself always makes a real attempt.
 
-To exercise this on a machine that does have Steam, set `VITE_DEV_STEAM=stopped` or `VITE_DEV_STEAM=missing` before `pnpm dev` (or `localStorage['drift:dev-steam']` at runtime). Dev builds only.
+To exercise this on a machine that does have Steam, set `VITE_DEV_STEAM` to `missing`, `stopped`, `logged-out` or `unowned` before `pnpm dev` (or `localStorage['drift:dev-steam']` at runtime) — one per footer state. Dev builds only.
 
 ## Step 2 — Last Oasis login
 
@@ -100,7 +100,7 @@ Implemented in [`session.ts`](../apps/launcher/src/main/session.ts).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "Could not initialise Steam" | Steam not running, or a previous DriftLauncher process is still holding the SDK. | Start Steam. Restart DriftLauncher. |
+| "Could not initialise Steam" | Steam not running, nobody logged into Steam, the account doesn't own Last Oasis, or a previous DriftLauncher process is still holding the SDK. | The signed-out footer names the missing prerequisite. If all four are met, restart DriftLauncher. |
 | "Banned" status with expiry date | Your Steam account is banned on that backend. | Wait out the ban or contact backend admins. |
 | "Session expired" mid-session | LO backend invalidated the token (crash, restart, manual revoke). | The launcher auto-clears and bounces to login. |
 | Secondary backend warning on login | A community backend is offline or rejected the ticket. | Other backends still work. Check **Settings → Backends**. |

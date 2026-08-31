@@ -46,10 +46,12 @@ Only do this if you trust the source; the Store build avoids both steps.
 If login fails, the most common causes are:
 
 - Steam is not running.
+- No account is logged into Steam.
+- The logged-in Steam account does not own Last Oasis.
 - Last Oasis is not installed.
 - Your Last Oasis account is banned (the launcher will display the ban reason and expiry).
 
-See [Authentication](./authentication.md) for the full flow and troubleshooting.
+The footer of the signed-out launcher names which of these it is and offers the action that fixes it. See [Authentication](./authentication.md) for the full flow and troubleshooting.
 
 ## Quick tour
 

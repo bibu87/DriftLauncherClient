@@ -34,16 +34,22 @@ export default function AppLayout(): React.JSX.Element {
     }
   }, [lo, avatarUrl, setAvatarUrl])
 
-  // Steam can be installed or started while the launcher sits here, and this
-  // layout stays mounted across route changes — so re-check on every focus as
-  // well as on mount. Coming back from installing or starting Steam swaps the
-  // footer to a working sign-in button without a restart.
+  // Steam can be installed, started or logged into while the launcher sits
+  // here, and all of that happens in Steam's own windows. Re-check on focus
+  // (coming back from Steam) AND on a steady poll: after clicking Start Steam
+  // the user may keep the launcher focused while Steam boots for half a
+  // minute, and the footer should walk itself through installed → running →
+  // logged in without them having to alt-tab. The poll stops once signed in.
   useEffect(() => {
     if (lo) return
     refreshSteamStatus()
     const onFocus = (): void => { refreshSteamStatus() }
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    const timer = window.setInterval(refreshSteamStatus, 5000)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      window.clearInterval(timer)
+    }
   }, [lo, refreshSteamStatus])
 
   useEffect(() => {
@@ -174,6 +180,7 @@ export default function AppLayout(): React.JSX.Element {
 }
 
 const STEAM_DOWNLOAD_URL = "https://store.steampowered.com/about/"
+const LO_STORE_URL = "https://store.steampowered.com/app/903950/Last_Oasis/"
 
 // Footer for the signed-out shell. News and Changelog work without Steam, so
 // this explains what is missing and offers the one action that fixes it rather
@@ -190,32 +197,42 @@ function SignedOutBar({
   onSignIn: () => void
 }): React.JSX.Element {
   const signingIn = authStatus === 'steam' || authStatus === 'lo'
+  // The first missing prerequisite, in order — each case names exactly what
+  // is wrong and carries the one action that fixes it. sessionReady also
+  // requires the account to own Last Oasis, which is what separates needsGame
+  // from "everything fine, just not signed in yet".
   const needsInstall = steamStatus !== null && !steamStatus.installed
   const needsStart = steamStatus !== null && steamStatus.installed && !steamStatus.running
+  const needsLogin = steamStatus !== null && steamStatus.running && !steamStatus.loggedIn
+  const needsGame = steamStatus !== null && steamStatus.loggedIn && !steamStatus.sessionReady
 
   const message = needsInstall
-    ? 'Steam is required to sign in, install mods and start Last Oasis. Install Steam to use everything Drift Launcher does.'
+    ? 'Steam is not installed. Install Steam to sign in, manage mods and play Last Oasis. News and the changelog work without it.'
     : needsStart
-      ? 'Steam is not running. Start Steam, then sign in to browse realms, manage mods and play.'
-      : authStatus === 'error' && authError
-        ? authError
-        : 'Sign in with Steam to browse realms, manage mods and play. News and the changelog are available without signing in.'
+      ? 'Steam is installed but not running. Start Steam, then sign in to browse realms, manage mods and play.'
+      : needsLogin
+        ? 'Steam is running, but no account is logged in. Log into Steam, then sign in here.'
+        : needsGame
+          ? 'Steam is running, but the logged-in account does not own Last Oasis. A Steam account that owns Last Oasis is required to sign in, manage mods and play.'
+          : authStatus === 'error' && authError
+            ? authError
+            : 'Sign in with Steam to browse realms, manage mods and play. News and the changelog are available without signing in.'
 
   return (
     <div className="flex items-center gap-4 px-6 py-3 border-t border-gray-800 bg-gray-900 flex-shrink-0">
       <div className="flex items-start gap-2 min-w-0 flex-1">
         <span
           className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
-            needsInstall || needsStart ? 'bg-amber-500' : 'bg-gray-600'
+            needsInstall || needsStart || needsLogin || needsGame ? 'bg-amber-500' : 'bg-gray-600'
           }`}
         />
         <p className="text-xs text-gray-400 leading-relaxed">{message}</p>
       </div>
 
-      {/* Exactly one action, and only ever one that can succeed. With no Steam
-          installed, signing in cannot get past the ticket call, so the button
-          would spin and land back on this same message — the install link is
-          the only thing that moves the user forward. */}
+      {/* Exactly one action, and only ever one that can succeed. Signing in
+          cannot work until every prerequisite is met, so each earlier state
+          offers the step that fixes it instead: install Steam, start it,
+          bring it to the front to log in, or get Last Oasis. */}
       <div className="flex items-center flex-shrink-0">
         {needsInstall ? (
           <button
@@ -223,6 +240,20 @@ function SignedOutBar({
             className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors"
           >
             Install Steam
+          </button>
+        ) : needsStart || needsLogin ? (
+          <button
+            onClick={() => window.api.steam.launch()}
+            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors"
+          >
+            {needsStart ? 'Start Steam' : 'Open Steam'}
+          </button>
+        ) : needsGame ? (
+          <button
+            onClick={() => window.api.shell.openExternal(LO_STORE_URL)}
+            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors"
+          >
+            View Last Oasis on Steam
           </button>
         ) : (
           <button

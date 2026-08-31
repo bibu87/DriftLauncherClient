@@ -29,7 +29,8 @@ There is no `nodeIntegration` enabled in the renderer; this is the only path for
 |---|---|---|---|
 | `getTicket()` | `steam:get-ticket` | invoke | Returns `{ ticket, steamId, name }`. Throws if Steam unavailable. |
 | `getAvatarUrl()` | `steam:avatar-url` | invoke | Returns the medium-size Steam avatar URL or `null`. |
-| `getStatus()` | `steam:status` | invoke | `{ running, installed }`. `running` is a live Steamworks init; `installed` is a registry/disk check. Drives the signed-out footer. |
+| `getStatus()` | `steam:status` | invoke | `{ installed, running, loggedIn, sessionReady }`. `sessionReady` is a live Steamworks init (requires Steam running, an account logged in, and that account owning Last Oasis) and implies the other three; the rest are registry/disk checks that name the first missing prerequisite. Drives the signed-out footer. |
+| `launch()` | `steam:launch` | invoke | Spawns `steam.exe` from the detected Steam root (detached). Returns `false` when no root/exe is found. Used by the footer's Start/Open Steam button — not the `steam://` protocol, whose handler only exists after Steam's first run. |
 
 ## `api.lo` — Last Oasis backend
 

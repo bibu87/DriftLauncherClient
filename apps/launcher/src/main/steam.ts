@@ -4,6 +4,7 @@
 // than left to steamworks.js's steam_appid.txt lookup — see ensureClient().
 
 import type { init as steamInit } from 'steamworks.js'
+import { regQueryDword } from './winreg'
 
 type SteamClient = ReturnType<typeof steamInit>
 
@@ -49,6 +50,38 @@ export type { SteamClient }
 
 export function isAvailable(): boolean {
   return ensureClient() !== null
+}
+
+// ── Steam client state, independent of Steamworks ──────────────────────────
+//
+// isAvailable() conflates four situations: Steam not installed/running, Steam
+// running with nobody logged in, the logged-in account not owning Last Oasis,
+// and genuine init trouble — SteamAPI_Init fails for all of them. Store
+// certification hit exactly this: Steam was running under an account without
+// Last Oasis, the footer said "Steam is not running", and the 10.1.2.10 report
+// came back "launcher cannot detect Steam even when Steam is running". These
+// checks read what Steam itself records in the registry so the UI can name
+// the case it is actually in.
+
+const ACTIVE_PROCESS_KEY = 'HKCU\\Software\\Valve\\Steam\\ActiveProcess'
+
+// Steam writes its pid to ActiveProcess on start; the value can go stale after
+// a crash, so confirm the process is actually alive before trusting it.
+export function isSteamProcessRunning(): boolean {
+  const pid = regQueryDword(ACTIVE_PROCESS_KEY, 'pid')
+  if (!pid) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    // EPERM: the process exists but is not ours to signal — still running.
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+// ActiveUser is the logged-in account id; Steam sets it to 0 on logout.
+export function isSteamLoggedIn(): boolean {
+  return (regQueryDword(ACTIVE_PROCESS_KEY, 'ActiveUser') ?? 0) !== 0
 }
 
 export function getLocalSteamId64(): string | null {

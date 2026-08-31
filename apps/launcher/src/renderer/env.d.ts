@@ -9,6 +9,7 @@ interface API {
     getTicket(): Promise<{ ticket: string; steamId: string; name: string }>
     getAvatarUrl(): Promise<string | null>
     getStatus(): Promise<SteamStatus>
+    launch(): Promise<boolean>
   }
   workshop: {
     getPreviewUrls(workshopIds: string[]): Promise<Record<string, string>>

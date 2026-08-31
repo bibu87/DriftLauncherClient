@@ -8,11 +8,17 @@ export type LOLoginResult =
   | { ok: true; banned: false; token: string; playerName: string; motd: string }
   | { ok: false; banned: true; banMessage: string; banEndDate: number }
 
-// Whether Steam is usable right now. `installed` is a disk/registry check, so
-// it stays true for a user who simply has not started Steam yet.
+// Where the user stands relative to a usable Steam session. `sessionReady`
+// (a live steamworks.js init) proves all of it at once; the other flags let
+// the signed-out footer name the first missing prerequisite, in order:
+// installed (disk/registry) → running (live Steam client process) → loggedIn
+// (an account signed into that client) → sessionReady (init succeeded, which
+// additionally requires the account to own Last Oasis).
 export interface SteamStatus {
-  running: boolean
   installed: boolean
+  running: boolean
+  loggedIn: boolean
+  sessionReady: boolean
 }
 
 export interface StoredSession {
@@ -41,6 +47,8 @@ const api = {
       ipcRenderer.invoke('steam:avatar-url'),
     getStatus: (): Promise<SteamStatus> =>
       ipcRenderer.invoke('steam:status'),
+    launch: (): Promise<boolean> =>
+      ipcRenderer.invoke('steam:launch'),
   },
   workshop: {
     getPreviewUrls: (workshopIds: string[]): Promise<Record<string, string>> =>

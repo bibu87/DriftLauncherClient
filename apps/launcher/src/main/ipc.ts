@@ -1,6 +1,9 @@
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron'
 import axios from 'axios'
-import { getSteamTicket, isAvailable as isSteamRunning } from './steam'
+import { spawn } from 'child_process'
+import { existsSync } from 'fs'
+import { join } from 'path'
+import { getSteamTicket, isAvailable as isSteamRunning, isSteamProcessRunning, isSteamLoggedIn } from './steam'
 import { getAvatarUrl } from './avatar'
 import { saveSession, loadSession, loadAllSessions, clearSession } from './session'
 import {
@@ -45,13 +48,49 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('steam:avatar-url', () => getAvatarUrl())
 
   // Drives the signed-out UI: the launcher runs without Steam, but nothing that
-  // needs an account works until it is there. "installed" is a filesystem/registry
-  // check rather than an API call, so a user who has Steam but has not started it
-  // is asked to launch it instead of being told to install it again.
-  ipcMain.handle('steam:status', () => ({
-    running: isSteamRunning(),
-    installed: findSteamRoot() !== null,
-  }))
+  // needs an account works until it is all there. A successful Steamworks init
+  // (sessionReady) proves everything at once; when it fails, the cheaper checks
+  // say which prerequisite is missing so the footer can name it — installed
+  // (disk/registry), running (live Steam process), loggedIn (ActiveUser).
+  // Init failure alone must never be reported as "not running": Store
+  // certification ran Steam under an account without Last Oasis and failed
+  // 10.1.2.10 over exactly that message.
+  // Cheap registry checks first: a Steamworks init cannot succeed without a
+  // running, logged-in Steam, so the signed-out 5s poll should not attempt it
+  // (and log a warning) on every tick while Steam is closed. Sign-in itself
+  // still always does a real init attempt via getSteamTicket.
+  ipcMain.handle('steam:status', () => {
+    const running = isSteamProcessRunning()
+    const loggedIn = running && isSteamLoggedIn()
+    if (loggedIn && isSteamRunning()) {
+      return { installed: true, running: true, loggedIn: true, sessionReady: true }
+    }
+    return {
+      installed: running || findSteamRoot() !== null,
+      running,
+      loggedIn,
+      sessionReady: false,
+    }
+  })
+
+  // Starts (or foregrounds) the Steam client by spawning steam.exe directly.
+  // Not the steam:// protocol: its handler is only registered on Steam's
+  // first run, so on a freshly installed Steam an openExternal-based "Start
+  // Steam" button silently does nothing.
+  ipcMain.handle('steam:launch', () => {
+    const root = findSteamRoot()
+    if (!root) return false
+    const exe = join(root, 'steam.exe')
+    if (!existsSync(exe)) return false
+    try {
+      const child = spawn(exe, [], { detached: true, stdio: 'ignore' })
+      child.unref()
+      return true
+    } catch (err) {
+      console.warn('[steam] failed to launch steam.exe:', (err as Error).message)
+      return false
+    }
+  })
 
   ipcMain.handle(
     'lo:login',

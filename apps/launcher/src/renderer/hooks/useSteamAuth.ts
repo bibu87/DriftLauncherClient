@@ -161,11 +161,13 @@ export function useSteamAuth(): SteamAuthState {
       setStatus('done')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed')
-      // Ask the main process why rather than parsing the thrown message: a
-      // missing Steam client is a state the user can browse the app in, while
-      // anything else is worth offering a retry for.
+      // Ask the main process why rather than parsing the thrown message: any
+      // missing sign-in prerequisite (Steam not installed, not running, nobody
+      // logged in, account without Last Oasis) is a state the user can browse
+      // the app in — the footer names it — while a failure with sessionReady
+      // true is a genuine error worth offering a retry for.
       const steam = await refreshSteamStatus()
-      setStatus(steam && !steam.running ? 'signed-out' : 'error')
+      setStatus(steam && !steam.sessionReady ? 'signed-out' : 'error')
     }
   }, [setSteam, setSession, setPrimaryBackend, setBanWarnings, refreshSteamStatus])
 

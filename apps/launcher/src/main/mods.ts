@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, readdirSync, rmSync, cpSync, mkdirSync, statSync } from 'fs'
-import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { getClient } from './steam'
+import { regQueryValue } from './winreg'
 import type { ModStatus } from '../shared'
 
 const LO_APP_ID = 903950
@@ -33,25 +33,10 @@ export function findGameDir(): string | null {
 // source when the user moved it off the default drive. Falls back to the
 // standard locations when the query fails (no reg.exe, key absent).
 function readSteamPathFromRegistry(): string | null {
-  const keys: [string, string][] = [
-    ['HKCU\\Software\\Valve\\Steam', 'SteamPath'],
-    ['HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'],
-  ]
-  for (const [key, value] of keys) {
-    try {
-      const out = execFileSync('reg', ['query', key, '/v', value], {
-        encoding: 'utf8',
-        timeout: 5000,
-        windowsHide: true,
-      })
-      const match = out.match(/REG_SZ\s+(.+)/)
-      const path = match?.[1].trim()
-      if (path) return path
-    } catch {
-      // key missing or reg.exe unavailable — try the next one
-    }
-  }
-  return null
+  return (
+    regQueryValue('HKCU\\Software\\Valve\\Steam', 'SteamPath') ??
+    regQueryValue('HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath')
+  )
 }
 
 // Only a successful lookup is cached. A miss has to stay re-probeable: the
@@ -70,7 +55,11 @@ export function findSteamRoot(): string | null {
   ].filter(Boolean) as string[]
 
   for (const p of candidates) {
-    if (existsSync(join(p, 'steamapps'))) {
+    // steam.exe, not steamapps: Steam only creates the steamapps folder on
+    // first run, so a freshly installed, never-started Steam has none — and
+    // the footer would tell that user to install what they just installed.
+    // steam.exe exists from install time and is what game.ts launches anyway.
+    if (existsSync(join(p, 'steam.exe'))) {
       steamRootCache = p
       return p
     }

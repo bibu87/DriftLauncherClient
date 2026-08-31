@@ -19,12 +19,12 @@ export interface AuthBanWarning {
 //   'stopped' → Steam installed but not running
 //   'missing' → Steam not installed at all
 // Ignored entirely in production builds.
-export type DevSteamOverride = 'stopped' | 'missing'
+export type DevSteamOverride = 'stopped' | 'missing' | 'logged-out' | 'unowned'
 
 export function devSteamOverride(): DevSteamOverride | null {
   if (!import.meta.env.DEV) return null
   const v = import.meta.env.VITE_DEV_STEAM ?? localStorage.getItem('drift:dev-steam')
-  return v === 'stopped' || v === 'missing' ? v : null
+  return v === 'stopped' || v === 'missing' || v === 'logged-out' || v === 'unowned' ? v : null
 }
 
 interface AuthStore {
@@ -83,7 +83,12 @@ export const useAuthStore = create<AuthStore>((set) => ({
   refreshSteamStatus: async () => {
     const forced = devSteamOverride()
     if (forced) {
-      const steamStatus = { running: false, installed: forced === 'stopped' }
+      const steamStatus = {
+        installed: forced !== 'missing',
+        running: forced === 'logged-out' || forced === 'unowned',
+        loggedIn: forced === 'unowned',
+        sessionReady: false,
+      }
       set({ steamStatus })
       return steamStatus
     }
