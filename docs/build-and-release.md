@@ -34,7 +34,6 @@ The Electron window launches automatically once the bundles are ready. The windo
 ### Dev-only flags
 
 - `LOG_LEVEL=debug` — verbose protobuf dumps in the LO HTTP client.
-- `DRIFT_BACKEND_URL=...` — point the Drift mod-consensus client at a different host.
 
 Set these in your shell before `pnpm --filter launcher dev`.
 

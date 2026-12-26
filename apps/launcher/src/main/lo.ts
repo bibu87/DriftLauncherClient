@@ -78,7 +78,8 @@ export async function postLoProtobuf(
   backend: string,
   pathStr: string,
   body: Buffer,
-  auth: LoAuthContext = {}
+  auth: LoAuthContext = {},
+  timeout = 0 // ms; 0 = no timeout (axios default)
 ): Promise<ArrayBuffer> {
   const start = Date.now()
   const tag = backendTag(backend)
@@ -87,6 +88,7 @@ export async function postLoProtobuf(
     const res = await axios.post(`${backend}${pathStr}`, body, {
       headers: { ...LO_HEADERS, 'x-auth-token': buildAuthHeader(auth) },
       responseType: 'arraybuffer',
+      timeout,
     })
     const buf = res.data as ArrayBuffer
     console.log(`[lo-http] <- ${res.status} ${tag}${pathStr} (${Date.now() - start}ms, ${buf.byteLength}B)`)
@@ -122,6 +124,7 @@ async function getRoot(): Promise<protobuf.Root> {
     path.join(PROTO_DIR, 'BackendApiJoinRealmSearch.proto'),
     path.join(PROTO_DIR, 'BackendApiRealmCommon.proto'),
     path.join(PROTO_DIR, 'BackendApiRealmGetMap.proto'),
+    path.join(PROTO_DIR, 'BackendApiRealmGetMods.proto'),
     path.join(PROTO_DIR, 'BackendApiMigrationGetWalkerPreferences.proto'),
     path.join(PROTO_DIR, 'BackendApiMigrationSetWalkerPreference.proto'),
     path.join(PROTO_DIR, 'BackendApiMigrationDeleteWalkerPreference.proto'),
@@ -400,6 +403,22 @@ export async function decodeRealmGetMapResponse(buf: ArrayBuffer): Promise<Realm
     clanLookup: normalizeLookup(msg.clanLookup, v => ({ name: String(v.name ?? ''), colorId: String(v.colorId ?? '') })) as RealmMap['clanLookup'],
     mapLookup: normalizeLookup(msg.mapLookup, v => ({ path: String(v.path ?? '') })) as RealmMap['mapLookup'],
   }
+}
+
+export async function encodeRealmGetModsRequest(realmId: number): Promise<Buffer> {
+  const root = await getRoot()
+  const ReqType = root.lookupType('MistProto.BackendApiRealmGetModsRequest')
+  return Buffer.from(ReqType.encode(ReqType.create({ realmId })).finish())
+}
+
+export async function decodeRealmGetModsResponse(buf: ArrayBuffer): Promise<string[]> {
+  const root = await getRoot()
+  const ResType = root.lookupType('MistProto.BackendApiRealmGetModsResponse')
+  const msg = ResType.decode(new Uint8Array(buf)).toJSON() as { modIds?: string[] }
+  logProto('decode RealmGetModsResponse', msg)
+  // IDs become folder names under Mist/Content/Mods, and community backends are
+  // third parties — accept nothing but plain Workshop IDs.
+  return [...new Set((msg.modIds ?? []).filter(id => /^\d+$/.test(id)))]
 }
 
 export async function encodeWalkerPreferencesRequest(): Promise<Buffer> {

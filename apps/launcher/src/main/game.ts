@@ -241,53 +241,6 @@ function tailLog(logPath: string, onLines: (lines: string[]) => void): () => voi
   return () => clearInterval(id)
 }
 
-// LogModLoader writes three different kinds of mod ID to the log, all in the
-// same `Mod <id>` shape: the realm's required mods, the client's own mods left
-// active from the previous session, and the realm's *ban* list. Scraping every
-// number off any line mentioning "mod" conflated all three, so a realm needing
-// one mod got reported with every mod the player happened to have installed —
-// including the ones the realm explicitly rejected.
-//
-// Match only phrases that positively identify a mod as the realm's. Lines we
-// don't recognise contribute nothing rather than being guessed at.
-const REQUIRED_MOD_PATTERNS = [
-  // Server asked for a mod the client doesn't have loaded yet.
-  /LogModLoader: Error: Missing mod (\d+)/i,
-  // Emitted during "Installing Mods", which walks the server's list.
-  /LogModLoader: Mod (\d+) already downloaded/i,
-  /LogModLoader: Mod (\d+) is ready/i,
-  // Only mods that survived the not-allowed pass get version-checked and armed.
-  /LogModLoader: Checking if mod (\d+) is up-to-date/i,
-  /LogModLoader: Mod (\d+) is up-to-date/i,
-  /LogModLoader: Mod (\d+) will be autoloaded on next startup/i,
-]
-
-// Lines naming a mod the realm did not ask for. Checked first, per line, so a
-// mod that is both locally active and realm-required still registers via its
-// required lines.
-const EXCLUDED_MOD_PATTERNS = [
-  // "Looking for mods that were active in the previous session..." — client-side.
-  /LogModLoader: Found active mod (\d+)/i,
-  // The realm's ban list.
-  /LogModLoader: Warning: Disabling not allowed Mod (\d+)/i,
-  /LogModLoader: Mod (\d+) will not be autoloaded on next startup/i,
-]
-
-function extractWorkshopIds(lines: string[]): string[] {
-  const ids = new Set<string>()
-  for (const line of lines) {
-    if (EXCLUDED_MOD_PATTERNS.some(re => re.test(line))) continue
-    for (const re of REQUIRED_MOD_PATTERNS) {
-      const m = line.match(re)
-      if (m) {
-        ids.add(m[1])
-        break
-      }
-    }
-  }
-  return [...ids]
-}
-
 // UE4 writes `Log file open, MM/DD/YY HH:MM:SS` as the first line of every
 // fresh log file. Returns the parsed unix-ms timestamp, or null if the line
 // isn't a session-start marker. Allows a leading BOM (﻿) since UE4
@@ -305,8 +258,7 @@ function safeSend(sender: WebContents, channel: string, ...args: unknown[]): voi
 
 export async function monitorGame(
   sender: WebContents,
-  realmId: number,
-  onModsFound: (realmId: number, workshopIds: string[]) => void
+  realmId: number
 ): Promise<void> {
   safeSend(sender, 'game:status', 'launching' satisfies GameStatus)
 
@@ -336,23 +288,17 @@ export async function monitorGame(
   }
 
   if (logPath) console.log('[game] tailing log:', logPath)
-  else console.warn('[game] log file not found — mod discovery disabled')
+  else console.warn('[game] log file not found — joined-tile detection disabled')
 
-  const discovered = new Set<string>()
-  // Session boundaries — used to gate mod collection so workshop IDs from a
-  // post-migration realm don't get attributed to the realm we launched into.
-  //
-  //   pre-welcome     → collect (server may push a mod list during the join handshake)
-  //   primary session → collect
-  //   primary closed  → STOP (any subsequent session may be a different realm)
+  // Only the first join is the realm we launched into; later ones may be tile
+  // travel or a different realm.
   let primaryWelcomed = false
-  let primaryClosed = false
   let lastRemoteAddr: string | null = null
 
   // The chosen file already carried a fresh session marker, but tailLog
   // re-reads from position 0 (and from scratch after a truncate), so gate
-  // collection on seeing the marker in the tail stream too — stale content
-  // must never contribute IDs.
+  // parsing on seeing the marker in the tail stream too — stale content
+  // must never count as a join.
   let freshSessionSeen = false
 
   const stopTail = logPath
@@ -364,9 +310,7 @@ export async function monitorGame(
               freshSessionSeen = true
               // Discard any state accumulated from the prior session's log.
               primaryWelcomed = false
-              primaryClosed = false
               lastRemoteAddr = null
-              discovered.clear()
               console.log(`[game] fresh session marker found in log (${new Date(ts).toISOString()})`)
               break
             }
@@ -387,19 +331,6 @@ export async function monitorGame(
             console.log(`[game] joined tile: ${levelPath} via ${lastRemoteAddr ?? '?'}`)
             safeSend(sender, 'game:joined-tile', { realmId, levelPath, remoteAddr: lastRemoteAddr })
           }
-
-          if (primaryWelcomed && !primaryClosed && /UNetConnection::Close/.test(line)) {
-            primaryClosed = true
-            console.log('[game] primary session ended; mod discovery paused (further joins may be a different realm)')
-          }
-        }
-
-        if (primaryClosed) return
-        for (const id of extractWorkshopIds(lines)) {
-          if (!discovered.has(id)) {
-            discovered.add(id)
-            console.log('[game] workshop ID from log:', id)
-          }
         }
       })
     : null
@@ -411,13 +342,5 @@ export async function monitorGame(
 
   stopTail?.()
   safeSend(sender, 'game:status', 'stopped' satisfies GameStatus)
-  console.log('[game] process exited, discovered IDs:', discovered.size)
-
-  if (discovered.size > 0) {
-    const ids = [...discovered]
-    safeSend(sender, 'log:mods-found', { realmId, workshopIds: ids })
-    onModsFound(realmId, ids)
-  } else {
-    console.warn('[game] no workshop IDs found in log — backend not updated')
-  }
+  console.log('[game] process exited')
 }

@@ -110,4 +110,3 @@ Implemented in [`session.ts`](../apps/launcher/src/main/session.ts).
 - Steam tickets and LO tokens never touch the renderer. They live in main-process memory and the encrypted store.
 - The renderer only ever sees a boolean "logged in" flag, the player name, and MOTD.
 - All HTTPS traffic uses standard TLS. There is no certificate pinning.
-- The Drift mod-consensus service identifies clients via the same Steam ticket, sent in an `x-steam-ticket` header.

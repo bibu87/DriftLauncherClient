@@ -1,5 +1,5 @@
 import type { LOLoginResult, StoredSession, SteamStatus, RealmSearchResult, LauncherPrefs } from '../preload/index'
-import type { Realm, RealmMap, RealmSearchFilters, RealmModRecord, ModStatus, DownloadProgress, WalkerPreferences, NewsItem } from '../shared'
+import type { Realm, RealmMap, RealmSearchFilters, RealmModRecord, RealmRef, ModStatus, DownloadProgress, WalkerPreferences, NewsItem } from '../shared'
 
 interface API {
   dev: {
@@ -35,16 +35,12 @@ interface API {
     openExternal(url: string): Promise<void>
   }
   realms: {
+    getMods(realms: RealmRef[], fresh?: boolean): Promise<RealmModRecord[]>
     search(filters: RealmSearchFilters): Promise<RealmSearchResult>
     getMap(realmId: number, characterId: number, backend: string): Promise<RealmMap>
     getWalkerPreferences(realmId: number, characterId: number, backend: string): Promise<WalkerPreferences>
     setWalkerPreference(realmId: number, characterId: number, backend: string, walkerId: number): Promise<void>
     deleteWalkerPreference(realmId: number, characterId: number, backend: string, walkerId: number): Promise<void>
-  }
-  drift: {
-    getAllRealmMods(): Promise<RealmModRecord[]>
-    getRealmMods(backend: string, realmId: number): Promise<RealmModRecord | null>
-    reportRealmMods(backend: string, realmId: number, workshopIds: string[], reportedBy: string): Promise<void>
   }
   mods: {
     getWorkshopDir(): Promise<string | null>
@@ -65,9 +61,6 @@ interface API {
     onJoinedTile(
       cb: (data: { realmId: number; levelPath: string; remoteAddr: string | null }) => void
     ): () => void
-  }
-  log: {
-    onModsFound(cb: (data: { realmId: number; workshopIds: string[] }) => void): () => void
   }
   window: {
     minimize(): void

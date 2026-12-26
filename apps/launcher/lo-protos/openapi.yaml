@@ -589,6 +589,29 @@ paths:
           application/x-protobuf:
             schema:
               $ref: '#/components/schemas/BackendApiRealmGetMapRequest'
+  /Api/Realm/GetMods:
+    post:
+      tags:
+      - Realm
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendApiRealmGetModsResponse'
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/BackendApiRealmGetModsResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackendApiRealmGetModsRequest'
+          application/x-protobuf:
+            schema:
+              $ref: '#/components/schemas/BackendApiRealmGetModsRequest'
   /Api/System/AccountNotifications:
     post:
       tags:
@@ -3774,6 +3797,19 @@ components:
       properties:
         path:
           type: string
+    BackendApiRealmGetModsRequest:
+      type: object
+      properties:
+        realmId:
+          type: integer
+          format: int64
+    BackendApiRealmGetModsResponse:
+      type: object
+      properties:
+        modIds:
+          type: array
+          items:
+            type: string
     BackendApiRealmGetMapPortalsRequest:
       type: object
       properties:

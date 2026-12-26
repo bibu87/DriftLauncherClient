@@ -6,7 +6,7 @@ Everything DriftLauncher persists is stored under `%APPDATA%\DriftLauncher\` on 
 |---|---|
 | `config.json` | Preferences: favourites, recent realms, Quick Play pin, settings, read news IDs. |
 | `drift-session.json` | Per-backend LO session tokens, encrypted via Electron `safeStorage`. |
-| `realm-mods.json` | Cached realm → workshop-IDs records pulled from the Drift backend. |
+| `realm-mods.json` | Cached realm → workshop-IDs records looked up from each realm's backend. |
 
 These files are managed by `electron-store`. There's no global "wipe" command; **Settings → Cache → Clear cache** clears the realm-mod cache and Workshop preview thumbnails, but **does not** clear sessions or preferences.
 
@@ -100,16 +100,16 @@ If you switch Windows users or reset your DPAPI store, all sessions become unrea
 {
   "records": [
     {
-      "realmId": "...",
+      "backend": "https://backend-production.last-oasis.com",
+      "realmId": 281474976954699,
       "workshopIds": ["3041234567", "2999888777"],
-      "reportedAt": "2026-04-26T13:14:15.000Z",
-      "reportedBy": "log-watcher"
+      "fetchedAt": 1798300000000
     }
   ]
 }
 ```
 
-Refreshed at every launcher start via `GET /realms` against the Drift backend, and locally appended whenever the in-game log reveals new mod IDs. See [Backends](./backends.md).
+A cache only: entries older than 10 minutes are looked up again on the next realm list refresh, and always before launch. See [Backends](./backends.md#realm-mods).
 
 ## What about the game's mod folder?
 

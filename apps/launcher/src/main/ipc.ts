@@ -22,9 +22,9 @@ import {
 import { checkMods, downloadMods, activateMods, findSteamRoot, findWorkshopDir, listInstalledMods, listAllMods, removeMod, toggleMod, subscribeMod, unsubscribeMod } from './mods'
 import { launchGame, monitorGame } from './game'
 import { loadPrefs, savePrefs, getBackendUrls } from './prefs'
-import { getAllRealmMods, getRealmMods, reportRealmMods, pullFromBackend, clearRealmMods } from './realm-mods'
+import { getRealmMods, clearRealmMods } from './realm-mods'
 import { fetchNews } from './news'
-import type { LauncherPrefs, Realm, RealmSearchFilters } from '../shared'
+import type { LauncherPrefs, Realm, RealmRef, RealmSearchFilters } from '../shared'
 import { PROD_BACKEND_URL } from '../shared'
 
 export function registerIpcHandlers(): void {
@@ -284,22 +284,11 @@ export function registerIpcHandlers(): void {
     }
   })
 
-  // ── Drift realm-mods (local electron-store, no external backend needed) ──────
+  // ── Realm mods ─────────────────────────────────────────────────────────────
 
-  // Pull from backend (best-effort) then return the refreshed local cache.
-  // Backend failures leave the existing cache intact.
-  ipcMain.handle('drift:all-realm-mods', async () => {
-    await pullFromBackend()
-    return getAllRealmMods()
-  })
-
-  ipcMain.handle('drift:realm-mods', (_event, backend: string, realmId: number) =>
-    getRealmMods(backend, realmId)
+  ipcMain.handle('realms:get-mods', (_event, realms: RealmRef[], fresh?: boolean) =>
+    getRealmMods(realms, fresh)
   )
-
-  ipcMain.handle('drift:report-realm-mods', (_event, backend: string, realmId: number, workshopIds: string[], reportedBy: string) => {
-    reportRealmMods(backend, realmId, workshopIds, reportedBy)
-  })
 
   // ── Workshop item metadata ─────────────────────────────────────────────────
   // GetPublishedFileDetails is a public Steam API endpoint — no key required.
@@ -332,7 +321,7 @@ export function registerIpcHandlers(): void {
 
   // ── Cache management ───────────────────────────────────────────────────────
   // Clears non-essential caches only: HTTP cache, in-memory workshop preview
-  // URLs, and the realm-mods store (refilled from backend on next startup).
+  // URLs, and the realm-mods store (refilled on the next realm list refresh).
   // Does NOT touch sessions or user prefs.
   ipcMain.handle('cache:clear', async () => {
     const previewCleared = previewCache.size
@@ -401,10 +390,6 @@ export function registerIpcHandlers(): void {
       launchArgs: settings.launchArgs,
     })
     // Fire-and-forget — monitor runs async and posts events back via sender.
-    // Capture `backend` in the closure so the report carries the LO backend
-    // the realm came from (realmId alone collides across backends).
-    monitorGame(event.sender, realmId, (id, workshopIds) => {
-      reportRealmMods(backend, id, workshopIds, 'log-watcher')
-    }).catch(err => console.error('[game] monitor error:', err))
+    monitorGame(event.sender, realmId).catch(err => console.error('[game] monitor error:', err))
   })
 }

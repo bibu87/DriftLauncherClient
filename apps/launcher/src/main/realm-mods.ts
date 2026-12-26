@@ -1,109 +1,78 @@
 import axios from 'axios'
 import Store from 'electron-store'
-import { getSteamTicket } from './steam'
-import type { RealmModRecord } from '../shared'
+import { decodeRealmGetModsResponse, encodeRealmGetModsRequest, postLoProtobuf } from './lo'
+import { loadSession } from './session'
+import type { RealmModRecord, RealmRef } from '../shared'
 
+// Which Workshop mods each realm runs, asked of the realm's own LO backend
+// (/Api/Realm/GetMods — the same call the game makes before joining). The store
+// is only a cache: it spares the backends a request per realm on every refresh
+// and keeps the last known answer when a lookup fails.
 const store = new Store<{ records: RealmModRecord[] }>({
   name: 'realm-mods',
   defaults: { records: [] },
 })
 
-const DRIFT_BACKEND_URL = process.env.DRIFT_BACKEND_URL ?? 'https://drift.nexteam.net'
+const CACHE_TTL_MS = 10 * 60 * 1000
+const REQUEST_TIMEOUT_MS = 10_000
+// There is no bulk endpoint, so a refresh costs one request per realm.
+const MAX_CONCURRENT = 8
 
-// Realm IDs are only unique within a single LO backend, so the cache and the
-// wire format both key on (backend, realmId).
-function sameRealm(a: { backend: string; realmId: number }, b: { backend: string; realmId: number }): boolean {
-  return a.realmId === b.realmId && a.backend === b.backend
+// Realm IDs are only unique within a single LO backend.
+const keyOf = (r: RealmRef): string => `${r.backend} ${r.realmId}`
+
+function loadCache(): Map<string, RealmModRecord> {
+  // Records without fetchedAt were written by launchers up to 0.0.9, which got
+  // them from game logs via a separate service. Don't mix them in.
+  const records = store.get('records').filter(r => typeof r.fetchedAt === 'number')
+  return new Map(records.map(r => [keyOf(r), r]))
 }
 
-async function syncToBackend(record: RealmModRecord): Promise<void> {
+async function fetchRealmMods({ backend, realmId }: RealmRef): Promise<RealmModRecord | null> {
   try {
-    const ticket = await getSteamTicket()
-    await axios.post(
-      `${DRIFT_BACKEND_URL}/realms/${record.realmId}/mods`,
-      {
-        backend: record.backend,
-        workshopIds: record.workshopIds,
-        reportedAt: record.reportedAt,
-      },
-      {
-        headers: { 'x-steam-ticket': ticket.ticket },
-        timeout: 10_000,
-      }
-    )
+    const body = await encodeRealmGetModsRequest(realmId)
+    const token = loadSession(backend)?.token
+    const res = await postLoProtobuf(backend, '/Api/Realm/GetMods', body, { token }, REQUEST_TIMEOUT_MS)
+    return { backend, realmId, workshopIds: await decodeRealmGetModsResponse(res), fetchedAt: Date.now() }
   } catch (err) {
-    if (axios.isAxiosError(err)) {
-      const status = err.response?.status ?? 'network'
-      const detail = err.response?.data
-      console.warn(
-        `[realm-mods] backend sync failed for ${record.backend}#${record.realmId}: ${status}`,
-        typeof detail === 'object' ? JSON.stringify(detail) : detail ?? err.message
-      )
-    } else {
-      console.warn(
-        `[realm-mods] backend sync failed for ${record.backend}#${record.realmId}:`,
-        (err as Error).message
-      )
-    }
+    const reason = axios.isAxiosError(err) ? err.response?.status ?? err.code : (err as Error).message
+    console.warn(`[realm-mods] lookup failed for ${backend}#${realmId}: ${reason}`)
+    return null
   }
 }
 
-export function getAllRealmMods(): RealmModRecord[] {
-  return store.get('records')
+/**
+ * Mod lists for the given realms. `fresh` bypasses the cache TTL (used right
+ * before launch). A failed lookup falls back to the last known answer; a realm
+ * with neither is absent from the result, meaning "unknown" — not "no mods".
+ */
+export async function getRealmMods(realms: RealmRef[], fresh = false): Promise<RealmModRecord[]> {
+  const cache = loadCache()
+  const now = Date.now()
+  const queue = realms.filter(r => {
+    const hit = cache.get(keyOf(r))
+    return fresh || !hit || now - hit.fetchedAt > CACHE_TTL_MS
+  })
+
+  const fetched: RealmModRecord[] = []
+  const worker = async (): Promise<void> => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const record = await fetchRealmMods(next)
+      if (record) fetched.push(record)
+    }
+  }
+  await Promise.all(Array.from({ length: MAX_CONCURRENT }, worker))
+
+  // Re-read before writing: another call may have stored results meanwhile.
+  const merged = loadCache()
+  for (const record of fetched) merged.set(keyOf(record), record)
+  if (fetched.length > 0) store.set('records', [...merged.values()])
+
+  return realms.flatMap(r => merged.get(keyOf(r)) ?? [])
 }
 
 export function clearRealmMods(): number {
   const count = store.get('records').length
   store.set('records', [])
   return count
-}
-
-export function getRealmMods(backend: string, realmId: number): RealmModRecord | null {
-  return store.get('records').find(r => sameRealm(r, { backend, realmId })) ?? null
-}
-
-// Pull the backend's derived realm-mod state into the local cache. Called at
-// app startup so the launcher UI reflects the shared/consensus view of which
-// realms are modded, not just realms this machine has personally joined.
-// The local store becomes a cache of the backend.
-export async function pullFromBackend(): Promise<void> {
-  try {
-    const res = await axios.get<RealmModRecord[]>(`${DRIFT_BACKEND_URL}/realms`, {
-      timeout: 10_000,
-    })
-    const incoming = Array.isArray(res.data) ? res.data : []
-    // Drop legacy records missing the backend field — they'd collide ambiguously.
-    const valid = incoming.filter(r => typeof r.backend === 'string' && r.backend.length > 0)
-    store.set('records', valid)
-    console.log(`[realm-mods] startup pull: cached ${valid.length} record(s) from backend`)
-  } catch (err) {
-    if (axios.isAxiosError(err)) {
-      console.warn(
-        `[realm-mods] startup pull failed: code=${err.code ?? 'none'} status=${err.response?.status ?? 'network'} url=${err.config?.url} msg=${err.message || '(empty)'}`,
-        err.response?.data ?? ''
-      )
-    } else {
-      console.warn('[realm-mods] startup pull failed (non-axios):', err)
-    }
-  }
-}
-
-export function reportRealmMods(
-  backend: string,
-  realmId: number,
-  workshopIds: string[],
-  reportedBy: string
-): void {
-  const record: RealmModRecord = {
-    backend,
-    realmId,
-    workshopIds,
-    reportedAt: new Date().toISOString(),
-    reportedBy,
-  }
-  const records = store.get('records').filter(r => !sameRealm(r, record))
-  records.push(record)
-  store.set('records', records)
-  console.log(`[realm-mods] saved ${workshopIds.length} mods for ${backend}#${realmId}`)
-  syncToBackend(record).catch(() => {})
 }

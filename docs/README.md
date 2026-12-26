@@ -15,7 +15,7 @@ This folder contains the full documentation for **DriftLauncher**, a custom comm
 
 - [Architecture](./architecture.md) — Project structure, processes, data flow.
 - [Authentication](./authentication.md) — Steam ticket + Last Oasis login pipeline.
-- [Backends](./backends.md) — Multi-backend support and the Drift mod-consensus service.
+- [Backends](./backends.md) — Multi-backend support and realm mod lookup.
 - [IPC Reference](./ipc-reference.md) — All renderer↔main IPC channels.
 - [Build & Release](./build-and-release.md) — How to package portable Windows builds.
 

@@ -74,16 +74,16 @@ Preview images come from `https://api.steampowered.com/ISteamRemoteStorage/GetPu
 
 When you press PLAY on a realm:
 
-1. **Check** — for the mod IDs Drift says the realm uses (or none, for vanilla/official realms).
+1. **Check** — ask the realm's backend which mods it requires (none for vanilla/official realms), then check those locally.
 2. **Download** — anything missing or outdated, with progress shown in the sidebar.
 3. **Activate** — copy missing folders into the game Mods directory; mark target mods `"active": true`; mark every other mod `"active": false`.
 4. **Launch** — see [Architecture → Data flow: starting the game](./architecture.md#data-flow-starting-the-game).
 
 Vanilla and official servers always launch with **every mod deactivated**. The activate step is still run with an empty target list to ensure no leftover `"active": true` flags remain from a previous modded session.
 
-## Discovery: how Drift learns which realm uses which mods
+## How the launcher knows which mods a realm uses
 
-DriftLauncher tails `Mist.log` while the game runs. Lines containing `mod`, `workshop`, or `ugc` are scanned for 9–11 digit numeric IDs. The collected set is reported back to the Drift backend with the realm ID and a "reportedBy" tag. This feeds the consensus layer that powers the modded-realm overlay in the browser. See [Backends](./backends.md) for the protocol.
+It asks the realm's own Last Oasis backend, through the same endpoint the game uses. If the backend can't answer and nothing is cached, step 3 is skipped and your active mods are left as they are. See [Backends → Realm mods](./backends.md#realm-mods).
 
 ## EAC vs non-EAC launch
 

@@ -19,18 +19,22 @@ export interface Realm {
   // Origin backend URL (e.g. "https://backend-production.last-oasis.com").
   // Set at search time; realm-scoped calls (GetMap, etc.) must target this backend.
   backend: string
-  // Overlaid from Drift backend
+  // Workshop IDs the realm requires, overlaid after the search. Empty = vanilla;
+  // undefined = not known (still loading, or the realm's backend couldn't say).
   mods?: string[]
-  isModded?: boolean
 }
 
-export interface RealmModRecord {
-  // Origin LO backend URL — realmId alone is not unique across LO backends.
+// Realm IDs are only unique within one LO backend, so a realm is always
+// identified by both.
+export interface RealmRef {
   backend: string
   realmId: number
+}
+
+export interface RealmModRecord extends RealmRef {
   workshopIds: string[]
-  reportedAt: string
-  reportedBy: string
+  // Unix milliseconds.
+  fetchedAt: number
 }
 
 export interface RealmSearchFilters {

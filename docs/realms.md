@@ -34,16 +34,14 @@ Sort options:
 
 Within any sort group, **official realms always pin to the top**.
 
-## Mod overlay (Drift consensus)
+## Mod overlay
 
-For each realm, the launcher overlays mod information from the Drift backend (`drift.nexteam.net`):
+The launcher asks each realm's own backend which Workshop mods it requires, and fills the answers in just after the list appears:
 
 - A list of mod names is shown as chips on the realm card (up to 6, then `+N more`).
-- A realm is tagged "modded" only if Drift has consensus data for it.
+- A realm is tagged **Modded** or **Vanilla** from that answer, or **Mods unknown** if its backend couldn't provide one. Unknown realms match neither the Vanilla nor the Modded filter.
 
-This data comes from a separate proprietary service that aggregates anonymous reports from launcher clients. See [Backends](./backends.md) for how the report/pull cycle works.
-
-When the game starts and the launcher detects mods loading from the log, it reports those mod IDs back to Drift in the background. If your local discovery differs from cached overlay data, a transient banner shows for ~6 seconds noting the new mods.
+See [Backends → Realm mods](./backends.md#realm-mods) for caching and failure behaviour.
 
 ## Quick Play
 

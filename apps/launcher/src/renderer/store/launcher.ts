@@ -131,11 +131,17 @@ export const useLauncherStore = create<LauncherStore>((set, get) => ({
   setGameStatus: (gameStatus) => set({ gameStatus }),
 
   play: async (server) => {
-    // Official servers never use mods — always deactivate everything for them
-    const mods = server.isOfficial ? [] : (server.mods ?? [])
     try {
-      if (mods.length > 0) {
+      // Official servers never use mods — always deactivate everything for them.
+      // Otherwise ask the realm again: the list shown in the browser may be old.
+      let mods: string[] | undefined = []
+      if (!server.isOfficial) {
         set({ playState: { phase: 'checking' } })
+        const [record] = await window.api.realms.getMods([{ backend: server.backend, realmId: server.id }], true)
+        mods = record?.workshopIds
+      }
+
+      if (mods && mods.length > 0) {
         const statuses = await window.api.mods.check(mods)
         const stale = statuses.filter(s => !s.installed || !s.upToDate).map(s => s.workshopId)
 
@@ -149,9 +155,15 @@ export const useLauncherStore = create<LauncherStore>((set, get) => ({
         }
       }
 
-      // Always activate — passing an empty array deactivates all mods (vanilla servers)
-      set({ playState: { phase: 'activating' } })
-      await window.api.mods.activate({ targetIds: mods })
+      // An empty array deactivates all mods (vanilla servers). When the list is
+      // unknown, leave the mods as they are: the game sorts out what the realm
+      // needs on join, and wiping its choice here would undo that every launch.
+      if (mods) {
+        set({ playState: { phase: 'activating' } })
+        await window.api.mods.activate({ targetIds: mods })
+      } else {
+        console.warn('[play] realm mod list unknown — launching with mods unchanged')
+      }
 
       set({ playState: { phase: 'launching' } })
       get().addRecent(server.id)

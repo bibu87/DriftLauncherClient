@@ -1,9 +1,6 @@
 # Backends
 
-DriftLauncher talks to two completely independent kinds of backend:
-
-1. **Last Oasis backends** — the game's own realm/login API. Multiple supported in parallel.
-2. **Drift backend** — a community mod-consensus service. Single instance.
+DriftLauncher talks to **Last Oasis backends** — the game's own realm/login API, official or community-run. Several are supported in parallel. There is no launcher-specific server.
 
 ## Last Oasis backends
 
@@ -14,6 +11,7 @@ These speak the official protobuf API used by the game itself.
 | `POST /Api/Player/LoginWithSteam` | Exchange a Steam ticket for a session token. |
 | `POST /Api/JoinRealm/Search` | Search realms with filters. |
 | `POST /Api/Realm/GetMap` | Fetch the hex map for a realm (requires character). |
+| `POST /Api/Realm/GetMods` | Get the Workshop IDs a realm requires. |
 | `POST /Api/Migration/GetWalkerPreferences` | Get the calling character's walker favourites. |
 | `POST /Api/Migration/SetWalkerPreference` | Mark a walker as one of the character's favourites. |
 | `POST /Api/Migration/DeleteWalkerPreference` | Clear a walker's favourite flag. |
@@ -54,62 +52,17 @@ A primary-backend `SESSION_EXPIRED` triggers a redirect to `/login`. Secondary f
 
 #### Routing follow-ups
 
-Every realm is tagged with the backend URL it came from. Map fetches, walker preference fetches, and game launches all route back to the originating backend so you don't accidentally query the wrong server for realm-specific state.
+Every realm is tagged with the backend URL it came from. Map fetches, mod lookups, walker preference fetches, and game launches all route back to the originating backend so you don't accidentally query the wrong server for realm-specific state.
 
-## Drift backend
+## Realm mods
 
-The **Drift backend** (`drift.nexteam.net` by default) is a small JSON HTTP service that aggregates anonymous reports from launcher clients about which mods each realm runs. Its purpose is to power the modded-realm overlay shown in the realm browser.
+`POST /Api/Realm/GetMods` takes a realm ID and returns the Workshop IDs that realm requires. It is the call the game itself makes before joining, so the answer comes from the realm's own backend. An empty list means the realm is vanilla.
 
-> The Drift backend is a separate proprietary service. Its source is **not** in this repository. Third parties can run their own compatible backend by setting the `DRIFT_BACKEND_URL` environment variable.
+- There is no bulk variant, so the launcher sends one request per non-official realm, at most 8 at a time, each with a 10-second timeout.
+- Answers are cached in `realm-mods.json` for 10 minutes, keyed by `(backend, realmId)` because different backends can hand out the same numeric realm ID.
+- Pressing PLAY always asks again, ignoring the cache age.
+- If a lookup fails, the last cached answer is used. With no cached answer the realm is shown as **Mods unknown**, and launching it leaves your active mods unchanged.
 
-### API
+A community backend that doesn't implement the endpoint still works; its realms just show as **Mods unknown**.
 
-| Endpoint | Direction | Purpose |
-|---|---|---|
-| `GET /realms` | Client → backend | Pull all realm-mod records. Called once at launcher start. |
-| `POST /realms/{realmId}/mods` | Client → backend | Report the mods detected for a realm during a play session. The body carries the originating LO `backend` URL so records are keyed by `(backend, realmId)`. |
-
-Authentication is via `x-steam-ticket` header — the same Steam session ticket used for LO login. Requests have a 10-second timeout.
-
-### Record shape
-
-```ts
-{
-  backend: string     // origin LO backend URL — realmId is only unique within a backend
-  realmId: number
-  workshopIds: string[]
-  reportedAt: string  // ISO 8601
-  reportedBy: string  // e.g. 'log-watcher', 'dev'
-}
-```
-
-Records are keyed by `(backend, realmId)`, not `realmId` alone. Multiple LO backends can hand out the same numeric realm ID for unrelated realms, so the Drift store and overlay both disambiguate by the originating backend URL.
-
-### Local cache
-
-Records are cached in `%APPDATA%\DriftLauncher\realm-mods.json` (managed by `electron-store`). The cache is:
-
-- **Refreshed** on every launcher start (best-effort `GET /realms`).
-- **Updated locally** the moment the in-game log reveals new workshop IDs. The local update is immediate; the network sync to Drift is fire-and-forget.
-
-This means the modded-realm overlay works even when offline — the cache is what powers the UI; the network just keeps it fresh.
-
-### Detection
-
-While the game runs, DriftLauncher tails `Mist.log` looking for lines that match `/mod|workshop|ugc/i`. Any 9–11 digit numeric token in those lines is collected as a Workshop ID. When the game closes, the collected set (deduped) is reported alongside the realm ID the player was joined to.
-
-The launcher only reports IDs from realms it knows the player joined (extracted from `SendInitialJoin` log lines). If the realm isn't identifiable, no report is sent. The originating LO backend URL is captured at launch time and reported alongside the realm ID.
-
-### Privacy
-
-The only personally-identifying data sent to Drift is the Steam ticket used for auth. No player names, character IDs, gameplay events, or chat are transmitted. The reported payload is just `{ realmId, workshopIds }`.
-
-## Pointing at your own Drift backend
-
-To run the launcher against a different Drift instance, set the environment variable before launch:
-
-```
-DRIFT_BACKEND_URL=https://your-drift.example.com
-```
-
-Your service must implement `GET /realms` and `POST /realms/{realmId}/mods` with the schema above and accept the `x-steam-ticket` header.
+Launchers up to 0.0.9 used a separate "Drift backend" that collected mod IDs from players' game logs. Newer versions neither contact it nor read the game log for mods.

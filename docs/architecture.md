@@ -21,8 +21,6 @@ DriftLauncherClient/
         └── steam_appid.txt           # Contains "903950"
 ```
 
-The **Drift backend** (mod-consensus service at `drift.nexteam.net`) is a separate proprietary service whose source is not in this repo. The launcher talks to it over a small HTTP API — see [Backends](./backends.md).
-
 ## Processes
 
 DriftLauncher uses Electron's standard three-process model:
@@ -50,20 +48,20 @@ The trusted side. Has full Node access; owns native handles, file system, and th
 
 | File | Responsibility |
 |---|---|
-| [`index.ts`](../apps/launcher/src/main/index.ts) | App entry. Creates the 1280×800 frameless window, registers IPC handlers, kicks off the Drift backend pull at startup. |
+| [`index.ts`](../apps/launcher/src/main/index.ts) | App entry. Creates the 1280×800 frameless window, registers IPC handlers. |
 | [`ipc.ts`](../apps/launcher/src/main/ipc.ts) | Central registry of all IPC handlers. Bridges renderer calls to the modules below. |
 | [`steam.ts`](../apps/launcher/src/main/steam.ts) | Steamworks SDK lazy-init, session ticket acquisition, persona name + Steam ID. |
 | [`lo.ts`](../apps/launcher/src/main/lo.ts) | Last Oasis protobuf encoder/decoder + HTTP client. Loads `.proto` files at startup. |
 | [`session.ts`](../apps/launcher/src/main/session.ts) | Per-backend session storage. Tokens encrypted via Electron `safeStorage`. |
 | [`prefs.ts`](../apps/launcher/src/main/prefs.ts) | User preferences via `electron-store`. |
 | [`mods.ts`](../apps/launcher/src/main/mods.ts) | Steam Workshop state, `modinfo.json` reads/writes, mod folder copy/activate. |
-| [`realm-mods.ts`](../apps/launcher/src/main/realm-mods.ts) | Local cache + Drift backend sync of which mods each realm uses. |
-| [`game.ts`](../apps/launcher/src/main/game.ts) | Game launch (EAC vs shipping exe), log tailing, mod ID extraction from logs. |
+| [`realm-mods.ts`](../apps/launcher/src/main/realm-mods.ts) | Looks up each realm's mods from its LO backend (`/Api/Realm/GetMods`), with a local cache. |
+| [`game.ts`](../apps/launcher/src/main/game.ts) | Game launch (EAC vs shipping exe), log tailing to detect the joined tile. |
 | [`news.ts`](../apps/launcher/src/main/news.ts) | Fetches Steam news for App ID 903950 and strips HTML/BBCode. |
 
 ### Preload — `apps/launcher/src/preload/index.ts`
 
-Runs in the renderer's process but in an isolated world. Uses `contextBridge` to expose a typed `window.api` object with namespaces like `api.steam`, `api.lo`, `api.realms`, `api.mods`, `api.game`, `api.news`, `api.prefs`, `api.session`, `api.window`, `api.shell`, `api.cache`, `api.workshop`, `api.drift`, `api.log`.
+Runs in the renderer's process but in an isolated world. Uses `contextBridge` to expose a typed `window.api` object with namespaces like `api.steam`, `api.lo`, `api.realms`, `api.mods`, `api.game`, `api.news`, `api.prefs`, `api.session`, `api.window`, `api.shell`, `api.cache`, `api.workshop`.
 
 This is the only path the renderer has into Node — there is no `nodeIntegration`. See [IPC Reference](./ipc-reference.md) for every channel.
 
@@ -97,7 +95,7 @@ Untrusted UI built with **React 18**, **React Router**, **Tailwind CSS**, and **
 | State | Zustand 4 |
 | Persistence | electron-store (preferences) + Electron `safeStorage` (encrypted tokens) |
 | HTTP | axios |
-| Wire format | Protobuf (protobufjs) for LO API; JSON for Drift API and Steam APIs |
+| Wire format | Protobuf (protobufjs) for LO API; JSON for Steam APIs |
 | Steam integration | steamworks.js (Greenworks-style native bindings) |
 | Language | TypeScript end-to-end |
 | Package manager | pnpm 9 |
@@ -110,6 +108,9 @@ The "PLAY" button is the most complex flow in the app. Here's what happens when 
 Renderer                Main                     External
 ────────                ────                     ────────
 PLAY clicked
+  │
+  ├─► api.realms.getMods ─► realms:get-mods ───► LO backend /Api/Realm/GetMods
+  │   ◄── workshop IDs ──────┤  (skipped for official realms)
   │
   ├─► api.mods.check ────► mods:check ─────────► Steamworks SDK
   │                          │                   (subscribed/installed/active)
@@ -130,10 +131,9 @@ PLAY clicked
   │                          │
   │   ◄── game:status ───────┤  ('launching' → 'running' → 'stopped')
   │   ◄── game:joined-tile ──┤  (extracted from log)
-  │   ◄── log:mods-found ────┤  (workshop IDs from log)
 ```
 
-For non-modded realms (official, vanilla), the activate step still runs but with an empty target list — every mod is set to `"active": false` so the game starts vanilla.
+For non-modded realms (official, vanilla), the activate step still runs but with an empty target list — every mod is set to `"active": false` so the game starts vanilla. If the realm's mod list can't be determined, the activate step is skipped and mods stay as they are.
 
 ## Build pipeline
 

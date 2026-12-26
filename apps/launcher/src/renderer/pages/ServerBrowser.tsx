@@ -44,7 +44,9 @@ export default function ServerBrowser(): React.JSX.Element {
   const [modNames, setModNames] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [modsFoundBanner, setModsFoundBanner] = useState<{ realmId: number; count: number } | null>(null)
+  const [modsLoading, setModsLoading] = useState(false)
+  // Bumped per refresh so a slow mod lookup can't overwrite a newer list.
+  const fetchSeq = useRef(0)
 
   // Filters
   const [search, setSearch] = useState('')
@@ -103,6 +105,7 @@ export default function ServerBrowser(): React.JSX.Element {
     // Allow loading if any backend has a session — even if the prod (primary)
     // session is missing because the user is banned there.
     if (Object.keys(sessions).length === 0) return
+    const seq = ++fetchSeq.current
     setLoading(true)
     setError(null)
     try {
@@ -122,28 +125,33 @@ export default function ServerBrowser(): React.JSX.Element {
         navigate('/login', { replace: true })
         return
       }
-      const allModRecords = await window.api.drift.getAllRealmMods()
-      // Key by (backend, realmId) — realm IDs collide across LO backends.
-      const modKey = (backend: string, realmId: number): string => `${backend} ${realmId}`
-      const modMap = new Map(allModRecords.map(r => [modKey(r.backend, r.realmId), r.workshopIds]))
-      const overlaid: Realm[] = raw.map((r: Realm) => {
-        const k = modKey(r.backend, r.id)
-        return {
-          ...r,
-          // Official servers never use player mods — ignore any stored entries
-          mods: r.isOfficial ? undefined : modMap.get(k),
-          isModded: !r.isOfficial && modMap.has(k) && (modMap.get(k)?.length ?? 0) > 0,
-        }
-      })
-      setRealms(overlaid)
+      if (seq !== fetchSeq.current) return
+      // Realm IDs collide across LO backends, so key by both.
+      const keyOf = (backend: string, realmId: number): string => `${backend} ${realmId}`
+      const overlay = (known: Map<string, string[]>): Realm[] =>
+        // Official servers never use player mods
+        raw.map(r => ({ ...r, mods: r.isOfficial ? [] : known.get(keyOf(r.backend, r.id)) }))
+
+      // Show the list right away, keeping mods from the previous refresh, then
+      // fill them in: the lookup is one request per realm.
+      setRealms(prev => overlay(new Map(prev.flatMap(r => r.mods ? [[keyOf(r.backend, r.id), r.mods] as const] : []))))
 
       // Restore or refresh the quick-play realm from the fresh list.
       const { quickPlayServer: cur, savedServerId: saved } = useLauncherStore.getState()
       const targetId = cur?.id ?? saved
       if (targetId) {
-        const match = overlaid.find(r => r.id === targetId)
+        const match = raw.find(r => r.id === targetId)
         if (match) setQuickPlayServer(match)
       }
+
+      setLoading(false)
+      setModsLoading(true)
+      const records = await window.api.realms.getMods(
+        raw.filter(r => !r.isOfficial).map(r => ({ backend: r.backend, realmId: r.id }))
+      )
+      if (seq !== fetchSeq.current) return
+      const overlaid = overlay(new Map(records.map(r => [keyOf(r.backend, r.realmId), r.workshopIds])))
+      setRealms(overlaid)
 
       const allModIds = [...new Set(overlaid.flatMap(r => r.mods ?? []))]
       if (allModIds.length > 0) {
@@ -164,20 +172,14 @@ export default function ServerBrowser(): React.JSX.Element {
       }
       setError(msg)
     } finally {
-      setLoading(false)
+      if (seq === fetchSeq.current) {
+        setLoading(false)
+        setModsLoading(false)
+      }
     }
   }, [sessions, clearAll, navigate])
 
   useEffect(() => { fetchRealms() }, [fetchRealms])
-
-  useEffect(() => {
-    const off = window.api.log.onModsFound(({ realmId, workshopIds }) => {
-      setModsFoundBanner({ realmId, count: workshopIds.length })
-      fetchRealms()
-      setTimeout(() => setModsFoundBanner(null), 6000)
-    })
-    return off
-  }, [fetchRealms])
 
   const regions = useMemo(() => {
     const keys = [...new Set(realms.map(r => r.regionKey).filter(Boolean))].sort()
@@ -205,8 +207,8 @@ export default function ServerBrowser(): React.JSX.Element {
     if (typeFilters.size > 0) {
       list = list.filter(r => {
         if (typeFilters.has('official') && r.isOfficial) return true
-        if (typeFilters.has('vanilla') && !r.isOfficial && !r.isModded) return true
-        if (typeFilters.has('modded') && r.isModded) return true
+        if (typeFilters.has('vanilla') && !r.isOfficial && r.mods?.length === 0) return true
+        if (typeFilters.has('modded') && r.mods?.length) return true
         return false
       })
     }
@@ -394,12 +396,6 @@ export default function ServerBrowser(): React.JSX.Element {
 
       {/* Server list */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5">
-        {modsFoundBanner && (
-          <div className="mb-1 px-3 py-2 rounded-md bg-green-900/50 border border-green-700/60 text-green-300 text-xs">
-            {modsFoundBanner.count} mod{modsFoundBanner.count !== 1 ? 's' : ''} discovered from game session (realm {modsFoundBanner.realmId}) — list refreshed.
-          </div>
-        )}
-
         {error && <div className="py-8 text-center text-red-400 text-sm">{error}</div>}
 
         {!error && loading && displayed.length === 0 && (
@@ -425,6 +421,7 @@ export default function ServerBrowser(): React.JSX.Element {
             gameStatus={gameStatus}
             playState={playState}
             modNames={modNames}
+            modsLoading={modsLoading}
             onSelect={() => setExpandedId(expandedId === realm.id ? null : realm.id)}
             onToggleFavorite={() => isFavorite(realm.id) ? removeFavorite(realm.id) : addFavorite(realm.id)}
             onSetQuickPlay={() => setQuickPlayServer(quickPlayServer?.id === realm.id ? null : realm)}
@@ -481,6 +478,7 @@ interface RealmCardProps {
   gameStatus: GameStatus
   playState: PlayPhase
   modNames: Record<string, string>
+  modsLoading: boolean
   onSelect: () => void
   onToggleFavorite: () => void
   onSetQuickPlay: () => void
@@ -488,9 +486,9 @@ interface RealmCardProps {
   onViewMap: () => void
 }
 
-function RealmCard({ realm, expanded, quickPlay, favorite, busy, gameStatus, playState, modNames, onSelect, onToggleFavorite, onSetQuickPlay, onLaunch, onViewMap }: RealmCardProps): React.JSX.Element {
+function RealmCard({ realm, expanded, quickPlay, favorite, busy, gameStatus, playState, modNames, modsLoading, onSelect, onToggleFavorite, onSetQuickPlay, onLaunch, onViewMap }: RealmCardProps): React.JSX.Element {
   const fillPct = realm.maxPlayers > 0 ? Math.round((realm.players / realm.maxPlayers) * 100) : 0
-  const barColor = realm.isOfficial || realm.isModded ? 'bg-amber-500' : 'bg-green-500'
+  const barColor = realm.isOfficial || realm.mods?.length ? 'bg-amber-500' : 'bg-green-500'
   const modCount = realm.mods?.length ?? 0
 
   return (
@@ -510,8 +508,13 @@ function RealmCard({ realm, expanded, quickPlay, favorite, busy, gameStatus, pla
           <span className="font-semibold text-sm text-white leading-snug">{realm.name}</span>
           <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
             {realm.isOfficial && <Badge variant="blue">Official</Badge>}
-            {realm.isModded && <Badge variant="amber">Modded</Badge>}
-            {!realm.isOfficial && !realm.isModded && <Badge variant="gray">Vanilla</Badge>}
+            {modCount > 0 && <Badge variant="amber">Modded</Badge>}
+            {!realm.isOfficial && realm.mods?.length === 0 && <Badge variant="gray">Vanilla</Badge>}
+            {!realm.isOfficial && !realm.mods && (
+              <Badge variant="gray" title={modsLoading ? undefined : "This realm's backend did not provide its mod list"}>
+                {modsLoading ? 'Checking mods…' : 'Mods unknown'}
+              </Badge>
+            )}
             {realm.backend !== PROD_BACKEND_URL && (
               <Badge variant="teal" title={realm.backend}>Community</Badge>
             )}
@@ -606,9 +609,11 @@ function RealmCard({ realm, expanded, quickPlay, favorite, busy, gameStatus, pla
 
           <div className="text-xs text-gray-500 mb-3">
             <span className="text-gray-400">Mods required: </span>
-            {modCount === 0
-              ? 'None'
-              : realm.mods?.map(id => modNames[id] ?? id).join(', ')}
+            {!realm.mods
+              ? modsLoading ? 'Checking…' : 'Unknown'
+              : modCount === 0
+                ? 'None'
+                : realm.mods.map(id => modNames[id] ?? id).join(', ')}
           </div>
 
           <div className="flex gap-2">

@@ -63,18 +63,11 @@ There is no `nodeIntegration` enabled in the renderer; this is the only path for
 | Method | Channel | Type | Description |
 |---|---|---|---|
 | `search(filters)` | `realms:search` | invoke | Fans out to all configured backends. Returns `{ realms, failures }`. |
+| `getMods(realms, fresh?)` | `realms:get-mods` | invoke | Takes `{ backend, realmId }[]`, returns a `RealmModRecord` per realm whose mods are known. A realm missing from the result is unknown, not vanilla. `fresh` skips the 10-minute cache. |
 | `getMap(realmId, characterId, backend)` | `realms:get-map` | invoke | Returns `RealmMap`. Throws `NO_CHARACTER` / `MAP_UNAVAILABLE` / `SESSION_EXPIRED`. |
 | `getWalkerPreferences(realmId, characterId, backend)` | `realms:get-walker-preferences` | invoke | Returns `WalkerPreferences`. Empty list = no prefs set. |
 | `setWalkerPreference(realmId, characterId, backend, walkerId)` | `realms:set-walker-preference` | invoke | Marks a walker as a favourite. Throws `NO_CHARACTER` / `INVALID_WALKER` / `SESSION_EXPIRED`. |
 | `deleteWalkerPreference(realmId, characterId, backend, walkerId)` | `realms:delete-walker-preference` | invoke | Removes a walker from favourites. Same error surface as the setter. |
-
-## `api.drift` — Drift mod-consensus backend
-
-| Method | Channel | Type | Description |
-|---|---|---|---|
-| `getAllRealmMods()` | `drift:all-realm-mods` | invoke | Forces a `GET /realms` pull and returns all cached records. |
-| `getRealmMods(backend, realmId)` | `drift:realm-mods` | invoke | Returns the record for one realm at one LO backend, or `null`. |
-| `reportRealmMods(backend, realmId, workshopIds, reportedBy)` | `drift:report-realm-mods` | invoke | Saves locally and POSTs to `/realms/{realmId}/mods` with the originating LO `backend` in the body. |
 
 ## `api.workshop` — Steam Workshop metadata
 
@@ -105,12 +98,6 @@ There is no `nodeIntegration` enabled in the renderer; this is the only path for
 | `launch(realmId, backend)` | `game:launch` | invoke | Spawns the game (EAC, shipping, or steam:// fallback). Resolves immediately; monitor runs async. |
 | `onStatus(cb)` | `game:status` | event | `'launching' \| 'running' \| 'stopped'`. |
 | `onJoinedTile(cb)` | `game:joined-tile` | event | `{ realmId, levelPath, remoteAddr }` parsed from `Mist.log`. |
-
-## `api.log` — game-log observers
-
-| Method | Channel | Type | Description |
-|---|---|---|---|
-| `onModsFound(cb)` | `log:mods-found` | event | `{ realmId, workshopIds }` from log scrape. Used to feed the Drift report and the realm browser banner. |
 
 ## `api.news` — Steam news
 

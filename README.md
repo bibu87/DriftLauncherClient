@@ -85,7 +85,7 @@ Full documentation lives in the [`docs/`](./docs/README.md) folder.
 **For developers:**
 - [Architecture](./docs/architecture.md) — Project layout, processes, data flow.
 - [Authentication](./docs/authentication.md) — Steam ticket → Last Oasis session pipeline.
-- [Backends](./docs/backends.md) — Multi-backend support and the Drift mod-consensus service.
+- [Backends](./docs/backends.md) — Multi-backend support and realm mod lookup.
 - [IPC Reference](./docs/ipc-reference.md) — Every renderer↔main IPC channel.
 - [Build & Release](./docs/build-and-release.md) — Dev workflow and packaging Windows builds.
 
@@ -104,7 +104,7 @@ DriftLauncherClient/
         └── src/shared/     # TypeScript types crossing the IPC boundary
 ```
 
-The **Drift backend** (realm-mod consensus service at `drift.nexteam.net`) is a separate proprietary service; its source is not included in this repository. The launcher talks to it over a small HTTP API (`GET /realms`, `POST /realms/:id/mods`), so third parties can run their own compatible backend by pointing `DRIFT_BACKEND_URL` at their service.
+
 
 ---
 

@@ -6,7 +6,6 @@ import { join } from 'path'
 import { existsSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
 import { registerIpcHandlers } from './ipc'
-import { pullFromBackend } from './realm-mods'
 
 // Resolve the app icon. BrowserWindow.icon only accepts raster formats
 // (PNG/JPEG/BMP/ICO); on Windows .ico is preferred for the taskbar, with
@@ -71,10 +70,6 @@ app.whenReady().then(() => {
     console.error('[main] registerIpcHandlers failed:', err)
   }
   createWindow()
-
-  // Refresh the local realm-mods cache from the backend's shared/consensus
-  // view. Fire-and-forget; errors are swallowed inside pullFromBackend.
-  pullFromBackend()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

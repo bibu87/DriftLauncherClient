@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-08-25_
+_Last updated: 2026-12-26_
 
 DriftLauncher is a free, open-source desktop launcher for *Last Oasis*. This page explains what data the launcher handles, where it goes, and what stays on your machine. The full source code is public at <https://github.com/bibu87/DriftLauncherClient>, so everything described here can be verified.
 
@@ -8,7 +8,7 @@ DriftLauncher is a free, open-source desktop launcher for *Last Oasis*. This pag
 
 - DriftLauncher has **no accounts, no analytics, no telemetry, and no advertising**.
 - The developer of DriftLauncher **does not operate a server and does not receive any data** from the launcher.
-- The launcher talks only to the services needed to do its job: your local **Steam client**, the **Last Oasis game backends** you have configured, and the **Drift mod-consensus backend** it is built against.
+- The launcher talks only to the services needed to do its job: your local **Steam client**, the **Last Oasis game backends** you have configured, and Steam's public web services.
 - Everything else (preferences, favourites, cached data) is stored **locally on your PC** and never uploaded.
 
 ## What the launcher sends, and to whom
@@ -16,9 +16,10 @@ DriftLauncher is a free, open-source desktop launcher for *Last Oasis*. This pag
 | Recipient | Data | Purpose |
 |---|---|---|
 | Your local Steam client (via the Steamworks SDK) | Nothing leaves your PC; the launcher reads your Steam ID, persona name, avatar, Workshop subscriptions and a short-lived auth ticket from the running Steam client. | Sign in with Steam, show your profile, manage Workshop mods. |
-| Last Oasis backend(s) — the official backend and any community backend you add in **Settings → Backends** | Your Steam ID, Steam persona name and a single-use Steam session ticket at login; afterwards the session token the backend issued. | Log in exactly as the game itself does, list realms, open realm maps, join realms. Community backends are operated by third parties; adding one means sending the same login data to them. |
-| Drift mod-consensus backend | The same Steam session ticket (as an `x-steam-ticket` header) and the Workshop mod IDs observed in your game log for a realm. | Share which mods a realm requires so other players' launchers can pre-install them. |
+| Last Oasis backend(s) — the official backend and any community backend you add in **Settings → Backends** | Your Steam ID, Steam persona name and a single-use Steam session ticket at login; afterwards the session token the backend issued. | Log in exactly as the game itself does, list realms, look up the mods they require, open realm maps, join realms. Community backends are operated by third parties; adding one means sending the same login data to them. |
 | Steam Web (news feed) | A plain HTTPS request with no personal data. | Show *Last Oasis* announcements. |
+
+Versions up to 0.0.9 also sent a Steam session ticket and the mod IDs seen in your game log to a separate "Drift mod-consensus backend". Later versions do not.
 
 No data is sent anywhere else. The launcher never uploads game saves, chat, screenshots, or files from your PC.
 

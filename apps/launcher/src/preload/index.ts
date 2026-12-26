@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import type { Realm, RealmMap, RealmSearchFilters, RealmModRecord, ModStatus, DownloadProgress, LauncherPrefs, WalkerPreferences, NewsItem } from '../shared'
+import type { Realm, RealmMap, RealmSearchFilters, RealmModRecord, RealmRef, ModStatus, DownloadProgress, LauncherPrefs, WalkerPreferences, NewsItem } from '../shared'
 
 export type { LauncherPrefs }
 
@@ -70,6 +70,8 @@ const api = {
       ipcRenderer.invoke('dev:mock-login', opts)
   },
   realms: {
+    getMods: (realms: RealmRef[], fresh?: boolean): Promise<RealmModRecord[]> =>
+      ipcRenderer.invoke('realms:get-mods', realms, fresh),
     search: (filters: RealmSearchFilters): Promise<RealmSearchResult> =>
       ipcRenderer.invoke('realms:search', filters),
     getMap: (realmId: number, characterId: number, backend: string): Promise<RealmMap> =>
@@ -80,14 +82,6 @@ const api = {
       ipcRenderer.invoke('realms:set-walker-preference', realmId, characterId, backend, walkerId),
     deleteWalkerPreference: (realmId: number, characterId: number, backend: string, walkerId: number): Promise<void> =>
       ipcRenderer.invoke('realms:delete-walker-preference', realmId, characterId, backend, walkerId),
-  },
-  drift: {
-    getAllRealmMods: (): Promise<RealmModRecord[]> =>
-      ipcRenderer.invoke('drift:all-realm-mods'),
-    getRealmMods: (backend: string, realmId: number): Promise<RealmModRecord | null> =>
-      ipcRenderer.invoke('drift:realm-mods', backend, realmId),
-    reportRealmMods: (backend: string, realmId: number, workshopIds: string[], reportedBy: string): Promise<void> =>
-      ipcRenderer.invoke('drift:report-realm-mods', backend, realmId, workshopIds, reportedBy),
   },
   prefs: {
     load: (): Promise<LauncherPrefs> => ipcRenderer.invoke('prefs:load'),
@@ -159,18 +153,6 @@ const api = {
       return () => ipcRenderer.removeListener('window:maximized-change', handler)
     },
   },
-  log: {
-    onModsFound: (
-      cb: (data: { realmId: number; workshopIds: string[] }) => void
-    ): (() => void) => {
-      const handler = (
-        _e: Electron.IpcRendererEvent,
-        data: { realmId: number; workshopIds: string[] }
-      ): void => cb(data)
-      ipcRenderer.on('log:mods-found', handler)
-      return () => ipcRenderer.removeListener('log:mods-found', handler)
-    }
-  }
 }
 
 if (process.contextIsolated) {
