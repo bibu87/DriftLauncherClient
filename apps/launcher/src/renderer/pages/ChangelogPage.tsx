@@ -8,6 +8,17 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
+    version: '0.0.10',
+    date: '2026-12-26',
+    entries: [
+      { type: 'changed', text: 'The mods a realm needs now come from the realm itself, the same way the game asks for them. Modded realms are recognised even if nobody using the launcher has played there before, and the list is checked again every time you press PLAY' },
+      { type: 'changed', text: 'The launcher no longer reads mods from the game log or reports them to a separate Drift server. That server is no longer contacted at all' },
+      { type: 'changed', text: 'The realm list appears straight away, with mods filled in a moment later' },
+      { type: 'fixed', text: 'A realm whose mods cannot be looked up is now marked "Mods unknown" instead of being passed off as vanilla, and launching it leaves your active mods as they are instead of switching them all off' },
+      { type: 'changed', text: 'The privacy policy now states that realmdrift.com, one of the two built-in backends, is run by the developer of the launcher' },
+    ],
+  },
+  {
     version: '0.0.9',
     date: '2026-08-31',
     entries: [
